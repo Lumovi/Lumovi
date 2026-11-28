@@ -161,13 +161,10 @@ const MASKED = [
   'tests/web/secret-by-key.spec.ts',
   'tests/web/withheld.spec.ts',
 ]
+/** A compare of two objects: a Secret's values compared only where both sides may see them. */
+const COMPARE = ['tests/e2e/compare.spec.ts', 'tests/web/compare.spec.ts']
 /** An object's YAML, a compare and Find: a Secret's values hidden until revealed, and never found. */
-const SHOWN_MASKED = [
-  'tests/e2e/details.spec.ts',
-  'tests/e2e/find.spec.ts',
-  'tests/e2e/compare.spec.ts',
-  'tests/web/compare.spec.ts',
-]
+const SHOWN_MASKED = ['tests/e2e/details.spec.ts', 'tests/e2e/find.spec.ts', ...COMPARE]
 /** A server's own pages and their policy: what may frame them, and what they may load. */
 const SERVER_PAGES = [
   'tests/web/server.spec.ts',
@@ -189,6 +186,15 @@ const HELM_DIFF = ['tests/web/helm-diff.spec.ts', 'tests/e2e/helm.spec.ts']
 const ACCESS = ['tests/web/access.spec.ts', 'tests/e2e/access-control.spec.ts']
 /** On a server: signing in, and its sessions. */
 const SIGN_IN = ['tests/web/sign-in.spec.ts', 'tests/web/server.spec.ts', 'tests/web/oidc.spec.ts']
+/** On a server: who it acts as in a cluster: the person, never one of Kubernetes' own, nor in their groups. */
+const ACTS_AS = ['tests/web/oidc.spec.ts', 'tests/web/helm.spec.ts', 'tests/web/fleet.spec.ts']
+/** A read-only cluster: no shell, attach or node shell is opened in it, on the desktop or a server. */
+const READ_ONLY = [
+  'tests/e2e/terminal.spec.ts',
+  'tests/e2e/node-shell.spec.ts',
+  'tests/e2e/attach.spec.ts',
+  'tests/web/read-only-replicas.spec.ts',
+]
 /** A fleet's hub and agents, with the secrets they join by. */
 const FLEET = [
   'tests/web/fleet-add.spec.ts',
@@ -202,9 +208,10 @@ const FLEET = [
  * Where Lumovi holds a plugin in, and keeps what it shouldn't hand on, each with the specs that
  * guard it: the main process and its preload (all of them); a plugin's box and its door, on the
  * desktop and on a server (the box's check, and the plugin's code a server hands a browser); a
- * Secret's values masked and withheld, in a view, its YAML, a compare and a Helm release's review;
- * an assistant's reads and approvals; the audit; and on a server, its own pages' policy, who may
- * do what, signing in, sessions and the fleet's secrets. A pull request that
+ * Secret's values masked and withheld, in a view, a list, its YAML, a compare and a Helm release's
+ * review and dialogs; a read-only cluster's shells; an assistant's reads and approvals; the audit;
+ * and on a server, its own pages' policy, who may do what, who it acts as in a cluster, signing in,
+ * sessions and the fleet's secrets. A pull request that
  * changes any of it runs those specs, and every browser engine, not waiting for the nightly run.
  * The one list of it (CONTRIBUTING.md points here): a new file that holds any of that is added
  * here, with its specs, by the pull request that makes it.
@@ -223,6 +230,8 @@ export const SECURITY: readonly { paths: RegExp; specs: readonly string[] }[] = 
       ...SIGN_IN,
       ...FLEET,
       ...SERVER_PAGES,
+      ...ACTS_AS,
+      ...READ_ONLY,
     ],
   },
   { paths: /^src\/renderer\/src\/plugins\//, specs: [...BOX, ...MASKED] },
@@ -233,7 +242,16 @@ export const SECURITY: readonly { paths: RegExp; specs: readonly string[] }[] = 
     paths: /^src\/backend\/mcp\/(present|access|tools|approvals)\.ts$/,
     specs: [...ASSISTANT, ...MASKED],
   },
-  { paths: /^src\/renderer\/src\/lib\/helm-diff\.ts$/, specs: [...HELM_DIFF, ...MASKED] },
+  // (A compare shows a Secret's two sides through helm-diff's masking too.)
+  {
+    paths: /^src\/renderer\/src\/lib\/helm-diff\.ts$/,
+    specs: [...HELM_DIFF, ...MASKED, ...COMPARE],
+  },
+  {
+    paths:
+      /^src\/renderer\/src\/features\/helm\/(DeployDialog|ReleasePanel|ReleaseDialogs|SecretsHidden)\.tsx$/,
+    specs: [...HELM_DIFF, ...MASKED],
+  },
   {
     paths: /^src\/renderer\/src\/features\/(details\/YamlTab|compare\/ComparePage)\.tsx$/,
     specs: [...SHOWN_MASKED, ...MASKED],
@@ -244,6 +262,9 @@ export const SECURITY: readonly { paths: RegExp; specs: readonly string[] }[] = 
   { paths: /^src\/server\/access\.ts$/, specs: ACCESS },
   { paths: /^src\/server\/(auth|sessions)\.ts$/, specs: SIGN_IN },
   { paths: /^src\/server\/fleet\/secrets\.ts$/, specs: FLEET },
+  { paths: /^src\/server\/cluster\.ts$/, specs: ACTS_AS },
+  { paths: /^src\/backend\/kube\/service\.ts$/, specs: MASKED },
+  { paths: /^src\/backend\/kube\/streams\.ts$/, specs: READ_ONLY },
 ]
 export const touchesSecurity = (path: string) => SECURITY.some(({ paths }) => paths.test(path))
 

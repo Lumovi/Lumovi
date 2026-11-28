@@ -135,6 +135,13 @@ test('a change to what keeps people and clusters safe runs the specs that guard 
     ['src/renderer/src/lib/helm-diff.ts', 'tests/web/helm-diff.spec.ts'],
     ['src/renderer/src/features/details/YamlTab.tsx', 'tests/e2e/details.spec.ts'],
     ['src/renderer/src/features/compare/ComparePage.tsx', 'tests/web/compare.spec.ts'],
+    ['src/renderer/src/features/helm/DeployDialog.tsx', 'tests/e2e/helm.spec.ts'],
+    ['src/renderer/src/features/helm/ReleasePanel.tsx', 'tests/web/helm-diff.spec.ts'],
+    ['src/renderer/src/features/helm/ReleaseDialogs.tsx', 'tests/e2e/withheld.spec.ts'],
+    ['src/renderer/src/features/helm/SecretsHidden.tsx', 'tests/e2e/helm.spec.ts'],
+    ['src/backend/kube/service.ts', 'tests/web/withheld.spec.ts'],
+    // A read-only cluster's shells.
+    ['src/backend/kube/streams.ts', 'tests/e2e/attach.spec.ts'],
     // An assistant's reads and approvals.
     ['src/backend/mcp/present.ts', 'tests/e2e/assistant-permissions.spec.ts'],
     ['src/backend/mcp/access.ts', 'tests/web/assistant-permissions.spec.ts'],
@@ -149,6 +156,7 @@ test('a change to what keeps people and clusters safe runs the specs that guard 
     ['src/server/auth.ts', 'tests/web/sign-in.spec.ts'],
     ['src/server/sessions.ts', 'tests/web/oidc.spec.ts'],
     ['src/server/fleet/secrets.ts', 'tests/web/fleet-join-agent.spec.ts'],
+    ['src/server/cluster.ts', 'tests/web/oidc.spec.ts'],
   ] as const) {
     expect(touchesSecurity(path), path).toBe(true)
     const result = plan({ event: 'pull_request', changed: [path], smoke })
@@ -163,6 +171,10 @@ test('a change to what keeps people and clusters safe runs the specs that guard 
     'tests/e2e/audit.spec.ts',
     'tests/web/audit.spec.ts',
   ])
+  // helm-diff's masking shows in a compare too.
+  expect(securitySpecs(['src/renderer/src/lib/helm-diff.ts'])).toEqual(
+    expect.arrayContaining(['tests/e2e/compare.spec.ts', 'tests/web/compare.spec.ts']),
+  )
   // The main process runs all of them.
   expect(securitySpecs(['src/main/index.ts']).sort()).toEqual([...SECURITY_SET].sort())
   for (const path of [

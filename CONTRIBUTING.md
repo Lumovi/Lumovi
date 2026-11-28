@@ -59,10 +59,10 @@ production. `LUMOVI_READ_ONLY=1 npm run dev` keeps every cluster read-only.
 On a pull request, and on each merge to `main`, CI runs a short set quickly: on Linux, the smoke
 set (`tests/e2e/smoke.txt` and `tests/smoke.txt`) and every spec file the change touches, split over
 a few machines. Where the change touches what keeps people and their clusters safe (the main process
-and preload, a plugin's box and door, a Secret's values masked and withheld, the audit, and on a
-server who may do what, signing in and sessions: one list, `SECURITY` in `scripts/ci-changes.ts`,
-which a pull request adding such a file adds it to), the security set runs too, with every browser
-engine. Where it touches what differs by system (anything but the pages and what they share, the
+and preload, a plugin's box and door, a Secret's values masked and withheld, a read-only cluster's
+shells, the audit, and on a server who may do what, who it acts as, signing in and sessions: one
+table, `SECURITY` in `scripts/ci-changes.ts`, each entry with the specs that guard it, which a pull
+request adding such a file adds it to), those specs run too, with every browser engine. Where it touches what differs by system (anything but the pages and what they share, the
 server's own, the chart, the tests' spec files, docs and changelog entries; or a file whose text asks
 which system it's on, or reaches for what differs by system: `.platform`, `MOD_KEY`, `'win32'`, a
 path's separator, a process started, …), Windows and macOS run their smoke set
