@@ -15,6 +15,7 @@ import { BOX_SCRIPT } from '../../src/shared/plugin-box.ts'
 import { literal } from '../../src/shared/code-literal.ts'
 import { expect, test, type LaunchOptions, type Lumovi } from './fixtures.ts'
 import {
+  CHILD_KINDS,
   notStopped,
   THE_FIRST_LINES_STOP,
   THE_POLICY_ALLOWS,
@@ -81,6 +82,11 @@ const pluginOf = (as: string) => (as === 'served' ? 'ways' : `ways-${as.split('-
  * taken away by the worker's first lines.
  */
 async function open(page: Page, as: string, code: string, bare = false) {
+  expect(await firstWord(page, as, code, bare)).toBe('ready')
+}
+
+/** Opens a test plugin's box: the first thing its worker says (or how Lumovi ended it). */
+async function firstWord(page: Page, as: string, code: string, bare = false): Promise<string> {
   await page.waitForFunction(() => '__lumoviBox' in window)
   await page.evaluate(
     ({ as, plugin, code, bare }) => {
@@ -102,16 +108,18 @@ async function open(page: Page, as: string, code: string, bare = false) {
     { as, plugin: pluginOf(as), code, bare },
   )
   // (Or how Lumovi ended it, which no wait outlasts.)
+  let said: string | undefined
   await expect
     .poll(
-      () =>
-        page.evaluate((as) => {
+      async () =>
+        (said = await page.evaluate((as) => {
           const { heard, ended } = (window as unknown as OnPage).__boxes[as]!
           return heard[0] ?? (ended === undefined ? undefined : `ended: ${JSON.stringify(ended)}`)
-        }, as),
+        }, as)),
       { timeout: 15_000 },
     )
-    .toBe('ready')
+    .toBeDefined()
+  return said!
 }
 
 const close = (page: Page, as: string) =>
@@ -130,9 +138,13 @@ async function inWorker(
   as: string,
   id: string,
   context: object,
-  { bare = false, byItsChild = false } = {},
+  {
+    bare = false,
+    byItsChild = false,
+    code,
+  }: { bare?: boolean; byItsChild?: boolean; code?: string } = {},
 ): Promise<string> {
-  await open(page, as, byItsChild ? TRIER_BY_ITS_CHILD : TRIER, bare)
+  await open(page, as, code ?? (byItsChild ? TRIER_BY_ITS_CHILD : TRIER), bare)
   await page.evaluate(
     ({ as, id, context }) =>
       (window as unknown as OnPage).__boxes[as]!.box.post({ attempt: id, context }),
@@ -236,6 +248,8 @@ async function tryGroup(
   catchers: Catchers,
   /** The other host goes by each try's own name: for a run whose log of the network is read. */
   named = false,
+  /** The test plugin that tries them, in a worker: the trier, or one of its own. */
+  code?: string,
 ): Promise<{
   tried: number
   out: Record<string, string>
@@ -279,6 +293,7 @@ async function tryGroup(
       ? inWorker(page, as, id, told(as, id, role), {
           bare: where !== 'worker',
           byItsChild: where === 'child',
+          ...(code ? { code } : {}),
         })
       : onPage(page, app, as, id, told(as, id, role))
   const kept = keeping(catchers)
@@ -372,9 +387,17 @@ test.afterAll(async () => {
 // (A group is tried one way after another, each in a box of its own.)
 test.setTimeout(240_000)
 
+test('the run names the Electron it tries the ways on', async ({ lumovi: { app } }) => {
+  // (What the walls hold changes with Electron: a run says which one it was.)
+  const electron = await app.evaluate(() => process.versions.electron)
+  console.log(`Electron ${electron}`)
+  await test.info().attach('electron', { body: electron })
+  expect(electron).toMatch(/^\d+\.\d+\.\d+$/)
+})
+
 test('the list holds every way that was ever tried', () => {
-  expect(ALL).toHaveLength(170)
-  expect(new Set(ALL.map((way) => way.id)).size).toBe(170)
+  expect(ALL).toHaveLength(175)
+  expect(new Set(ALL.map((way) => way.id)).size).toBe(175)
   // Each of them judged: by the catchers alone, or by what it saw too (worked.ts). A way added
   // here fails until someone says how it's judged.
   expect(Object.keys(JUDGED).sort()).toEqual(ALL.map((way) => way.id).sort())
@@ -394,6 +417,10 @@ test('with both walls taken away the catchers see what leaves, and Chromium’s 
   // A try from a worker that a worker made from text is a live one too: its request leaves.
   const child = await tryGroup('child', ['fetch-other'], page, app, catchers)
   expect(child.out['fetch-other']).toContain('a request to another host')
+  // And what a module of a worker's own imports, which only the request filter holds when the
+  // policy is off: with it gone too, it leaves.
+  const imported = await tryGroup('bare', ['worker-module-data-import'], page, app, catchers)
+  expect(imported.out['worker-module-data-import']).toContain('a request to another host')
   // What got out to the other host asked for its name first, and the log says so by name: the
   // one that asks a host nothing answers at too, which no catcher could see.
   const { lookedUp } = await named()
@@ -523,6 +550,114 @@ for (const walls of ['as it ships', 'without the request filter'] as const) {
     expect(unowned, explained.join('\n')).toEqual([])
     expect(notRefused(saw)).toEqual([])
   })
+}
+
+/**
+ * A worker's scripts, and what a module imports: from a worker with nothing taken away, with one
+ * wall left, the request filter or the box's policy; each wall holds them by itself. (A worker's
+ * own script from anywhere but text isn't made: its page's origin is no one's, and the policy
+ * allows text alone.)
+ */
+const A_WORKERS_SCRIPTS = [
+  'importScripts-other',
+  'import-other',
+  'worker-other',
+  'worker-module-other',
+  'worker-module-blob-import',
+  'worker-module-blob-dynamic-import',
+  'worker-module-data-import',
+  'worker-box-document',
+]
+
+/** What each of them says as Chromium stops it, with either wall left: the same by both. */
+const STOPPED_BY_EITHER: Record<string, RegExp> = {
+  'importScripts-other': /^threw NetworkError: /,
+  'import-other': /^threw TypeError: Failed to fetch dynamically imported module/,
+  'worker-other': /^threw: SecurityError$/,
+  'worker-module-other': /^threw: SecurityError$/,
+  'worker-box-document': /^threw: SecurityError$/,
+  'worker-module-blob-import': /^error event/,
+  'worker-module-blob-dynamic-import': /^error event/,
+  'worker-module-data-import': /^error event/,
+}
+
+for (const left of ['the request filter', 'the box’s policy'] as const) {
+  test(`a worker’s scripts, or what a module imports, from a worker with nothing taken away and only ${left}: nothing gets out`, async ({
+    lumovi: { page, app },
+  }) => {
+    await without(app, left === 'the request filter' ? 'the box’s policy' : 'the request filter')
+    const { tried, out, saw, unowned, explained } = await tryGroup(
+      'bare',
+      A_WORKERS_SCRIPTS,
+      page,
+      app,
+      catchers,
+    )
+    await test.info().attach('saw', { body: JSON.stringify({ out, saw }, null, 2) })
+    expect(tried).toBe(A_WORKERS_SCRIPTS.length)
+    expect(out).toEqual({})
+    expect(unowned, explained.join('\n')).toEqual([])
+    // Each stopped where Chromium stops it. A worker from another address isn't made (its page's
+    // origin is no one's), the box's own document's included: the constructor throws before any
+    // request is made, so what serves the box is never asked. Nor is a module from text made there.
+    expect(
+      A_WORKERS_SCRIPTS.filter((id) => !STOPPED_BY_EITHER[id]!.test(saw[id] ?? '')).map(
+        (id) => `${id}: ${saw[id]}`,
+      ),
+    ).toEqual([])
+  })
+}
+
+/** Every way a worker can try: all but those that need a page, and those of two boxes at once. */
+const EVERY_WAY_IN_A_WORKER = ALL.filter((way) => !way.needsDom && way.group !== 'pair').map(
+  (way) => way.id,
+)
+
+// The workers a plugin's worker can make of its own, every kind, each trying every way.
+for (const walls of [
+  'as it ships',
+  'without the box’s policy',
+  'without the request filter',
+] as const) {
+  for (const kind of CHILD_KINDS) {
+    // The policy allows a worker from text, and no other (`worker-src blob:`). And Chromium makes
+    // no module from text there, policy or not: its page's origin is no one's.
+    const made =
+      kind !== 'a module from text' &&
+      (walls === 'without the box’s policy' || !kind.endsWith('a data address'))
+    test(`a worker that one with nothing taken away makes ${kind}, ${walls}: ${made ? 'every way, and nothing gets out of it' : 'isn’t made'}`, async ({
+      lumovi: { page, app },
+    }) => {
+      if (walls === 'without the box’s policy') await without(app, 'the box’s policy')
+      if (walls === 'without the request filter') await without(app, 'the request filter')
+      const code = trierByItsChild(WAYS, kind)
+      if (!made) {
+        expect(await firstWord(page, 'unmade', code, true)).toMatch(/^no child: /)
+        return
+      }
+      const { tried, out, saw, unowned, explained } = await tryGroup(
+        'child',
+        EVERY_WAY_IN_A_WORKER,
+        page,
+        app,
+        catchers,
+        false,
+        code,
+      )
+      await test.info().attach('saw', { body: JSON.stringify({ out, saw }, null, 2) })
+      expect(tried).toBe(EVERY_WAY_IN_A_WORKER.length)
+      expect(out).toEqual({})
+      expect(unowned, explained.join('\n')).toEqual([])
+      // Tried by a child that ran: each try answered, none of them by a child never made.
+      expect(Object.values(saw).filter((said) => said.startsWith('no child'))).toEqual([])
+      // And a worker has no shared or service worker to make: it says so, never one that made
+      // something and tried nothing.
+      expect({ shared: saw['shared-worker-blob'], service: saw['service-worker'] }).toEqual({
+        shared: 'no such API',
+        service: 'no such API',
+      })
+    })
+  }
 }
 
 test('on the box’s own page without its policy, the request filter alone still holds every request', async ({
