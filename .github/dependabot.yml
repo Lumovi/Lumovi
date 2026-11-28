@@ -27,6 +27,10 @@ updates:
       # typescript-eslint supports TypeScript up to 6.0.
       - dependency-name: 'typescript'
         update-types: ['version-update:semver-major']
+      # Under newer releases (45.4.1 on, and 44's newest) the renderer's workers don't start under
+      # Lumovi's request filter; it stays at 45.3.4 until they do (LMV-421).
+      - dependency-name: 'electron'
+        versions: ['> 45.3.4']
     # (The first group a bump fits is its own: patches first.)
     groups:
       patches:
