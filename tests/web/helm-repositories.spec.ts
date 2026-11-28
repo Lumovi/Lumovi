@@ -6,7 +6,7 @@
  * sign-in and sent only to it. And which release says Update available (src/shared/...).
  */
 import { createHash, randomBytes } from 'node:crypto'
-import { statSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { statSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import https from 'node:https'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -140,7 +140,7 @@ function memory(noSignIns?: string) {
   const kept = new Map<string, KeptRepository & { secret?: string }>()
   const keeper: RepositoryKeeper = {
     kept: 'computer',
-    noSignIns: () => noSignIns,
+    noSignIns: async () => noSignIns,
     list: async () => [...kept.values()].map(({ secret: _s, ...r }) => r),
     put: async (repository, secret) => {
       const before = kept.get(repository.id)?.secret
@@ -610,13 +610,30 @@ test('on the desktop, a sign-in is in the file only as the keychain encrypted it
   const dir = mkdtempSync(join(tmpdir(), 'lumovi-repositories-'))
   try {
     const file = join(dir, 'helm-repositories.json')
-    // A stand-in keychain: what it "encrypts" is never the text it was given.
+    // A stand-in keychain, asked as Electron's asynchronous one is: what it "encrypts" is never
+    // the text it was given, and its key can change (`rotated`), so that what it sealed before
+    // is to be sealed again.
+    let rotated = false
+    /** What happens while a seal is being opened: a test's own, between its awaits. */
+    let opening: (() => Promise<void>) | undefined
+    /** And while one is being made. */
+    let sealing: (() => Promise<void>) | undefined
     const keychain = {
-      isEncryptionAvailable: () => true,
+      isAsyncEncryptionAvailable: async () => true,
       getSelectedStorageBackend: () => 'gnome_libsecret' as const,
-      encryptString: (text: string) => Buffer.from(`sealed:${Buffer.from(text).toString('hex')}`),
-      decryptString: (sealed: Buffer) =>
-        Buffer.from(sealed.toString().replace(/^sealed:/, ''), 'hex').toString(),
+      // (Tagged as a Secret Service's seal is, v11: the key anyone has is v10.)
+      encryptStringAsync: async (text: string) => {
+        await sealing?.()
+        return Buffer.from(`${rotated ? 'v11b' : 'v11a'}:${Buffer.from(text).toString('hex')}`)
+      },
+      decryptStringAsync: async (sealed: Buffer) => {
+        await opening?.()
+        const [key, hex] = sealed.toString().split(':') as [string, string]
+        return {
+          result: Buffer.from(hex, 'hex').toString(),
+          shouldReEncrypt: rotated && key === 'v11a',
+        }
+      },
     }
     const desktop = new DesktopRepositories(file, () => keychain as never, 'linux')
     const repository = {
@@ -635,21 +652,126 @@ test('on the desktop, a sign-in is in the file only as the keychain encrypted it
     // Kept as it was when edited without one.
     await desktop.put({ ...repository, name: 'acme-charts' }, undefined)
     expect(await desktop.secret(repository.id)).toBe(SECRET)
+    // The keychain's key changed: what it sealed before still opens, and is sealed again, as it
+    // is now, in the file.
+    rotated = true
+    expect(await desktop.secret(repository.id)).toBe(SECRET)
+    const resealed = (
+      JSON.parse(readFileSync(file, 'utf8')) as { repositories: { secret: string }[] }
+    ).repositories[0]!.secret
+    expect(Buffer.from(resealed, 'base64').toString()).toBe(
+      `v11b:${Buffer.from(SECRET).toString('hex')}`,
+    )
+    expect(readFileSync(file, 'utf8')).not.toContain(SECRET)
+    expect(await desktop.secret(repository.id)).toBe(SECRET)
+    // With no keychain at all: none is kept.
+    const none = new DesktopRepositories(
+      file,
+      () => ({ ...keychain, isAsyncEncryptionAvailable: async () => false }) as never,
+      'linux',
+    )
+    expect(await none.noSignIns()).toBe(NO_KEYCHAIN)
 
     const unknown = new DesktopRepositories(
       file,
       () => ({ ...keychain, getSelectedStorageBackend: () => 'unknown' }) as never,
       'linux',
     )
-    expect(unknown.noSignIns()).toBe(NO_KEYCHAIN)
+    expect(await unknown.noSignIns()).toBe(NO_KEYCHAIN)
     const basic = new DesktopRepositories(
       file,
       () => ({ ...keychain, getSelectedStorageBackend: () => 'basic_text' }) as never,
       'linux',
     )
-    expect(basic.noSignIns()).toBe(NO_KEYCHAIN)
+    expect(await basic.noSignIns()).toBe(NO_KEYCHAIN)
     await expect(basic.put(repository, 'another')).rejects.toThrow(NO_KEYCHAIN)
     expect(await basic.secret(repository.id)).toBeUndefined()
+
+    // A Secret Service named that isn't there or doesn't answer: Chromium seals with the key anyone
+    // has (v10). On Linux that's no keychain, said as such, and nothing of it is written.
+    const anyones = {
+      ...keychain,
+      encryptStringAsync: async (text: string) =>
+        Buffer.from(`v10${Buffer.from(text).toString('hex')}`),
+    }
+    const unanswered = new DesktopRepositories(file, () => anyones as never, 'linux')
+    expect(await unanswered.noSignIns()).toBe(NO_KEYCHAIN)
+    const before = readFileSync(file, 'utf8')
+    await expect(
+      unanswered.put({ ...repository, id: 'fedcba9876543210' }, 'another'),
+    ).rejects.toThrow(NO_KEYCHAIN)
+    expect(readFileSync(file, 'utf8')).toBe(before)
+    // Nor if the keychain goes between the asking and the sealing: what it sealed isn't written.
+    let asked = 0
+    const going = new DesktopRepositories(
+      file,
+      () =>
+        ({
+          ...keychain,
+          encryptStringAsync: async (text: string) =>
+            asked++ === 0 ? keychain.encryptStringAsync(text) : anyones.encryptStringAsync(text),
+        }) as never,
+      'linux',
+    )
+    await expect(going.put({ ...repository, id: 'fedcba9876543210' }, 'another')).rejects.toThrow(
+      NO_KEYCHAIN,
+    )
+    expect(readFileSync(file, 'utf8')).toBe(before)
+    // One found sealed with that key (never Lumovi's) isn't trusted: it's taken out of the file
+    // and its sign-in asked for again.
+    const written = JSON.parse(before) as { repositories: { id: string; secret?: string }[] }
+    writeFileSync(
+      file,
+      JSON.stringify({
+        repositories: written.repositories.map((r) => ({
+          ...r,
+          secret: Buffer.from(`v10${Buffer.from(SECRET).toString('hex')}`).toString('base64'),
+        })),
+      }),
+    )
+    expect(await desktop.secret(repository.id)).toBeUndefined()
+    expect(
+      (JSON.parse(readFileSync(file, 'utf8')) as { repositories: { secret?: string }[] })
+        .repositories[0]!.secret,
+    ).toBeUndefined()
+    // On macOS and Windows a seal tagged v10 is their keychain's own: no key anyone has.
+    for (const platform of ['darwin', 'win32'] as const) {
+      expect(
+        await new DesktopRepositories(file, () => anyones as never, platform).noSignIns(),
+      ).toBeUndefined()
+    }
+
+    // A sign-in saved while an older one is opened and sealed again isn't written over.
+    rotated = false
+    await desktop.put(repository, SECRET)
+    rotated = true
+    opening = async () => {
+      opening = undefined
+      await desktop.put(repository, 'newer')
+    }
+    expect(await desktop.secret(repository.id)).toBe(SECRET)
+    expect(await desktop.secret(repository.id)).toBe('newer')
+
+    // A save waiting on the keychain doesn't put back what was removed meanwhile.
+    rotated = false
+    const other = { ...repository, id: 'aaaaaaaaaaaaaaaa', name: 'other' }
+    await desktop.put(other, 'pw-other')
+    let release: (() => void) | undefined
+    sealing = () => {
+      sealing = undefined
+      return new Promise<void>((done) => (release = done))
+    }
+    const saving = desktop.put({ ...repository, id: 'bbbbbbbbbbbbbbbb', name: 'b' }, 'pw-b')
+    await expect.poll(() => release !== undefined).toBe(true)
+    await desktop.remove(other.id)
+    release!()
+    await saving
+    const ids = (
+      JSON.parse(readFileSync(file, 'utf8')) as { repositories: { id: string }[] }
+    ).repositories.map(({ id }) => id)
+    expect(ids).toContain('bbbbbbbbbbbbbbbb')
+    expect(ids).not.toContain(other.id)
+    expect(await desktop.secret('bbbbbbbbbbbbbbbb')).toBe('pw-b')
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

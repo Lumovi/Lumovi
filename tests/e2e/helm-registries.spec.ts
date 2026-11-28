@@ -157,12 +157,23 @@ async function registry() {
 /** A stand-in for the keychain (see helm-repositories.spec.ts). */
 async function keychain(lumovi: Lumovi) {
   await lumovi.app.evaluate(({ safeStorage }) => {
+    // (Its asynchronous methods, as Lumovi asks; the synchronous ones, which Electron 46 doesn't
+    // have, fail if asked at all.)
+    const gone = () => {
+      throw new Error('a synchronous safeStorage method was asked')
+    }
     Object.assign(safeStorage, {
-      isEncryptionAvailable: () => true,
+      isAsyncEncryptionAvailable: async () => true,
       getSelectedStorageBackend: () => 'gnome_libsecret',
-      encryptString: (text: string) => Buffer.from(`sealed:${Buffer.from(text).toString('hex')}`),
-      decryptString: (sealed: Buffer) =>
-        Buffer.from(sealed.toString().replace(/^sealed:/, ''), 'hex').toString(),
+      encryptStringAsync: async (text: string) =>
+        Buffer.from(`v11:${Buffer.from(text).toString('hex')}`),
+      decryptStringAsync: async (sealed: Buffer) => ({
+        result: Buffer.from(sealed.toString().replace(/^v11:/, ''), 'hex').toString(),
+        shouldReEncrypt: false,
+      }),
+      isEncryptionAvailable: gone,
+      encryptString: gone,
+      decryptString: gone,
     })
   })
 }
