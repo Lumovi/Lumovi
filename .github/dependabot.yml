@@ -11,6 +11,9 @@ updates:
       day: saturday
     cooldown:
       default-days: 7
+      # Electron's patch releases carry Chromium's security fixes, mostly with no npm advisory, so
+      # they'd wait the week as version updates: they come on the next Saturday instead.
+      exclude: ['electron']
     open-pull-requests-limit: 4
     ignore:
       # Types track the Node.js line the tooling runs on (see .nvmrc).
