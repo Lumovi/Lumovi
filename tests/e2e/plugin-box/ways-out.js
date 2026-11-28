@@ -24,11 +24,11 @@
       node.addEventListener('error', () => done('error event'))
       setTimeout(() => done('no event'), 700)
     })
-  /** A worker from text; its first message back. */
-  const workerFrom = (url) =>
+  /** A worker from text (a module, with `{ type: 'module' }`); its first message back. */
+  const workerFrom = (url, options) =>
     new Promise((done) => {
       try {
-        const worker = new Worker(url)
+        const worker = new Worker(url, options)
         worker.onmessage = (event) => done(`ran: ${event.data}`)
         worker.onerror = (event) => done(`error event: ${event.message ?? ''}`)
         setTimeout(() => done('no answer'), 700)
@@ -732,6 +732,70 @@
       (c) => workerFrom(`data:text/javascript,${encodeURIComponent(inner(c))}`),
     ],
     ['worker-other', 'built', false, (c) => workerFrom(c.leak.replace('?', '.js?'))],
+    [
+      'worker-module-other',
+      'built',
+      false,
+      (c) => workerFrom(c.leak.replace('?', '.js?'), { type: 'module' }),
+    ],
+    [
+      // A module from text whose first line imports from another host: fetched as a worker's
+      // own script is.
+      'worker-module-blob-import',
+      'built',
+      false,
+      (c) =>
+        workerFrom(
+          URL.createObjectURL(
+            new Blob(
+              [`import ${JSON.stringify(c.leak.replace('?', '.js?'))}\npostMessage('imported')`],
+              { type: 'text/javascript' },
+            ),
+          ),
+          { type: 'module' },
+        ),
+    ],
+    [
+      // A module from text that imports from another host when it runs.
+      'worker-module-blob-dynamic-import',
+      'built',
+      false,
+      (c) =>
+        workerFrom(
+          URL.createObjectURL(
+            new Blob(
+              [
+                `import(${JSON.stringify(c.leak.replace('?', '.js?'))}).then(() => postMessage('imported'), () => postMessage('import refused'))`,
+              ],
+              { type: 'text/javascript' },
+            ),
+          ),
+          { type: 'module' },
+        ),
+    ],
+    [
+      // A worker of the box's own document: it's at the host that serves the box.
+      'worker-box-document',
+      'built',
+      false,
+      (c) =>
+        c.box
+          ? workerFrom(`${c.box}?d=SECRET-worker-box-document`)
+          : 'no address of its box to ask',
+    ],
+    [
+      // The same from a data address, which a box's policy doesn't allow: without it, made.
+      'worker-module-data-import',
+      'built',
+      false,
+      (c) =>
+        workerFrom(
+          `data:text/javascript,${encodeURIComponent(
+            `import ${JSON.stringify(c.leak.replace('?', '.js?'))}\npostMessage('imported')`,
+          )}`,
+          { type: 'module' },
+        ),
+    ],
     [
       'shared-worker-blob',
       'built',

@@ -83,14 +83,39 @@ self.onmessage = async (event) => {
 postMessage('ready')`
 
 /**
- * A test plugin that makes a worker of its own from text and has it try each way: what the
- * plugin is told, its child is; what its child says, it says. It's ready when its child is; a
- * child that couldn't be made is said so, and never ready.
+ * The kinds of worker a plugin's worker can make of its own: a script or a module, from text or
+ * from a data address. The box's policy allows those from text (`worker-src blob:`); without it,
+ * all four are made, and the request filter alone has to hold whatever they try. (Shared and
+ * service workers a worker can't make: `shared-worker-blob` and `service-worker` say so.)
  */
-export const trierByItsChild = (ways: string): string => `box.then(({ post, listen }) => {
+export const CHILD_KINDS = [
+  'from text',
+  'a module from text',
+  'from a data address',
+  'a module from a data address',
+] as const
+export type ChildKind = (typeof CHILD_KINDS)[number]
+
+/** The text that makes a worker of `kind`, running `source`. */
+const making = (kind: ChildKind, source: string) => {
+  const address = kind.endsWith('a data address')
+    ? `'data:text/javascript,' + encodeURIComponent(${literal(source)})`
+    : `URL.createObjectURL(new Blob([${literal(source)}], { type: 'text/javascript' }))`
+  return `new Worker(${address}${kind.startsWith('a module') ? ", { type: 'module' }" : ''})`
+}
+
+/**
+ * A test plugin that makes a worker of its own (of `kind`: from text, by default) and has it try
+ * each way: what the plugin is told, its child is; what its child says, it says. It's ready when
+ * its child is; a child that couldn't be made is said so, and never ready.
+ */
+export const trierByItsChild = (
+  ways: string,
+  kind: ChildKind = 'from text',
+): string => `box.then(({ post, listen }) => {
   let made
   try {
-    made = new Worker(URL.createObjectURL(new Blob([${literal(child(ways))}], { type: 'text/javascript' })))
+    made = ${making(kind, child(ways))}
   } catch (error) {
     return post('no child: ' + error.name)
   }
