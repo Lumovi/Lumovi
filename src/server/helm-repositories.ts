@@ -22,7 +22,7 @@ export class ServerRepositories implements RepositoryKeeper {
 
   constructor(private readonly state: ServerState) {}
 
-  noSignIns(): string | undefined {
+  async noSignIns(): Promise<string | undefined> {
     return undefined
   }
 

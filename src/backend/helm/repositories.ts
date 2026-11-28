@@ -83,7 +83,7 @@ export interface DeployedFrom {
 export interface RepositoryKeeper {
   kept: 'computer' | 'server'
   /** Why a sign-in can't be kept here (no keychain), where one can't. */
-  noSignIns(): string | undefined
+  noSignIns(): Promise<string | undefined>
   list(): Promise<KeptRepository[]>
   /** Kept as it is: with `secret` its sign-in's new one, without it the one kept, null none. */
   put(repository: KeptRepository, secret: string | null | undefined): Promise<void>
@@ -192,7 +192,9 @@ export class ChartRepositories {
   }
 
   list(): Promise<Result<HelmRepositories>> {
-    return result(async () => this.#state(await this.#keeper.list()))
+    return result(async () =>
+      this.#state(await this.#keeper.list(), await this.#keeper.noSignIns()),
+    )
   }
 
   /** Every repository read again now (each read once, however many ask meanwhile). */
@@ -206,7 +208,7 @@ export class ChartRepositories {
           .filter((r) => !(now - Date.parse(this.#reads.reads.get(r.id)?.at ?? '') < FRESH_MS))
           .map((repository) => this.#readAgain(repository)),
       )
-      return this.#state(kept)
+      return this.#state(kept, await this.#keeper.noSignIns())
     })
   }
 
@@ -215,7 +217,7 @@ export class ChartRepositories {
     return result(async () => {
       this.#mayChange()
       const kept = await this.#keeper.list()
-      const { repository, secret } = this.#checked(input, kept)
+      const { repository, secret } = this.#checked(input, kept, await this.#keeper.noSignIns())
       const signIn = await this.#signIn(repository, secret)
       const charts = await this.#index(repository, signIn)
       return repository.kind === 'oci'
@@ -233,7 +235,8 @@ export class ChartRepositories {
     return result(async () => {
       this.#mayChange()
       const kept = await this.#keeper.list()
-      const { repository, secret, before } = this.#checked(input, kept)
+      const noSignIns = await this.#keeper.noSignIns()
+      const { repository, secret, before } = this.#checked(input, kept, noSignIns)
       if (!before && kept.length >= MOST_REPOSITORIES) {
         throw invalid(`Lumovi keeps at most ${MOST_REPOSITORIES} repositories.`)
       }
@@ -259,7 +262,7 @@ export class ChartRepositories {
       })
       const now = await this.#keeper.list()
       await this.#readAgain(repository)
-      return this.#state(now)
+      return this.#state(now, noSignIns)
     })
   }
 
@@ -277,7 +280,7 @@ export class ChartRepositories {
         repository,
         ...(repository.username ? { signIn: 'removed' as const } : {}),
       })
-      return this.#state(await this.#keeper.list())
+      return this.#state(await this.#keeper.list(), await this.#keeper.noSignIns())
     })
   }
 
@@ -458,6 +461,8 @@ export class ChartRepositories {
   #checked(
     input: unknown,
     kept: KeptRepository[],
+    /** Why a sign-in can't be kept here, as the keeper said just now. */
+    noSignIns: string | undefined,
   ): { repository: KeptRepository; secret: string | null | undefined; before?: KeptRepository } {
     const r = assertQuery<HelmRepositoryInput>(input)
     const before = r.id === undefined ? undefined : kept.find((k) => k.id === r.id)
@@ -504,8 +509,7 @@ export class ChartRepositories {
           'A sign-in is only sent over https. Use the repository’s https address to add one.',
         )
       }
-      const noKeeping = this.#keeper.noSignIns()
-      if (noKeeping) throw invalid(noKeeping)
+      if (noSignIns) throw invalid(noSignIns)
       if (r.signIn.secret !== undefined) {
         assertString(r.signIn.secret, 'secret')
         if (!r.signIn.secret || r.signIn.secret.length > MOST_SECRET) {
@@ -578,8 +582,7 @@ export class ChartRepositories {
     }
   }
 
-  #state(kept: KeptRepository[]): HelmRepositories {
-    const noSignIns = this.#keeper.noSignIns()
+  #state(kept: KeptRepository[], noSignIns: string | undefined): HelmRepositories {
     const mayChange = this.#person.mayChange()
     const admins = mayChange ? undefined : this.#person.admins?.()
     return {

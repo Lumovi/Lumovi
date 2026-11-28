@@ -142,12 +142,23 @@ async function repository() {
  */
 async function keychain(lumovi: Lumovi) {
   await lumovi.app.evaluate(({ safeStorage }) => {
+    // (Its asynchronous methods, as Lumovi asks; the synchronous ones, which Electron 46 doesn't
+    // have, fail if asked at all.)
+    const gone = () => {
+      throw new Error('a synchronous safeStorage method was asked')
+    }
     Object.assign(safeStorage, {
-      isEncryptionAvailable: () => true,
+      isAsyncEncryptionAvailable: async () => true,
       getSelectedStorageBackend: () => 'gnome_libsecret',
-      encryptString: (text: string) => Buffer.from(`sealed:${Buffer.from(text).toString('hex')}`),
-      decryptString: (sealed: Buffer) =>
-        Buffer.from(sealed.toString().replace(/^sealed:/, ''), 'hex').toString(),
+      encryptStringAsync: async (text: string) =>
+        Buffer.from(`v11:${Buffer.from(text).toString('hex')}`),
+      decryptStringAsync: async (sealed: Buffer) => ({
+        result: Buffer.from(sealed.toString().replace(/^v11:/, ''), 'hex').toString(),
+        shouldReEncrypt: false,
+      }),
+      isEncryptionAvailable: gone,
+      encryptString: gone,
+      decryptString: gone,
     })
   })
 }
@@ -569,7 +580,7 @@ test('with no keychain to keep it in, no sign-in is taken, and Lumovi says why',
 }) => {
   const { page, app } = lumovi
   await app.evaluate(({ safeStorage }) => {
-    Object.assign(safeStorage, { isEncryptionAvailable: () => false })
+    Object.assign(safeStorage, { isAsyncEncryptionAvailable: async () => false })
   })
   await openCluster(page)
   await page
@@ -584,3 +595,62 @@ test('with no keychain to keep it in, no sign-in is taken, and Lumovi says why',
   await expect(add).toContainText('Lumovi can’t keep a password here.')
   await expect(add).toContainText('This computer has no keychain Lumovi can use')
 })
+
+// On Linux, a Secret Service named and said to be there, as the stand-in keychain is: what its
+// seal is tagged is all that differs between the two. Where the one it names isn't there or
+// doesn't answer, Chromium seals with a key it has built in, the same everywhere (v10).
+for (const [tag, kept] of [
+  ['v11', true],
+  ['v10', false],
+] as const) {
+  test(`on Linux, a sign-in its keychain seals as ${tag} is ${kept ? 'kept' : 'refused, and nothing of it written'}`, async ({
+    launch,
+  }) => {
+    test.skip(process.platform !== 'linux', 'Only Linux has a key anyone has')
+    const charts = await repository()
+    const lumovi = await launch({ env: { NODE_EXTRA_CA_CERTS: charts.ca } })
+    const { page, app } = lumovi
+    try {
+      await keychain(lumovi)
+      if (!kept) {
+        await app.evaluate(({ safeStorage }) => {
+          Object.assign(safeStorage, {
+            encryptStringAsync: async (text: string): Promise<Buffer> =>
+              Buffer.from(`v10${Buffer.from(text).toString('hex')}`),
+          })
+        })
+      }
+      await openCluster(page)
+      await page
+        .getByRole('navigation', { name: 'Resources' })
+        .getByRole('link', { name: 'Helm releases' })
+        .click()
+      await openTab(page, 'Repositories')
+      await page.getByRole('button', { name: 'Add repository' }).click()
+      const add = dialog(page)
+      await add.getByLabel('Name').fill('acme-charts')
+      await add.getByLabel('Address').fill(charts.url)
+      const signIn = add.getByRole('checkbox', { name: 'It needs a sign-in' })
+      const file = join(lumovi.userDataDir, 'helm-repositories.json')
+      if (!kept) {
+        await expect(signIn).toBeDisabled()
+        await expect(add).toContainText('This computer has no keychain Lumovi can use')
+        expect(existsSync(file) ? readFileSync(file, 'utf8') : '').not.toContain('"secret"')
+        return
+      }
+      await signIn.check()
+      await add.getByLabel('Username').fill('anna')
+      await add.getByLabel('Password').fill(SECRET)
+      await add.getByRole('button', { name: 'Add repository' }).click()
+      await expect(add).toBeHidden()
+      await expect(row(page, 'Helm repositories', 'acme-charts')).toContainText('Saved')
+      // In the file as the keychain sealed it, tagged as it was.
+      const { secret } = (
+        JSON.parse(readFileSync(file, 'utf8')) as { repositories: { secret?: string }[] }
+      ).repositories[0]!
+      expect(Buffer.from(secret!, 'base64').subarray(0, 3).toString()).toBe('v11')
+    } finally {
+      charts.close()
+    }
+  })
+}

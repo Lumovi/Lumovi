@@ -179,15 +179,19 @@ test('a match reads in both themes: its text in the text’s colour, the current
     await expect
       .poll(() => page.evaluate(() => getComputedStyle(document.body).colorScheme))
       .toContain(theme)
-    const layers = await under(key)
-    const { every, current } = await matchColours(key)
-    // (A match's fill isn't the ground it's on, and the current one's isn't a match's.)
-    expect(every.background).not.toBe(layers.at(-1))
-    expect(current.background).not.toBe(every.background)
-    expect(await contrast(page, [...layers, every.background], every.color)).toBeGreaterThan(4.5)
-    expect(await contrast(page, [...layers, current.background], current.color)).toBeGreaterThan(
-      4.5,
-    )
+    // (Read once the theme's colours have come to rest: a colour mid-way through its change is
+    // neither theme's.)
+    await expect(async () => {
+      const layers = await under(key)
+      const { every, current } = await matchColours(key)
+      // (A match's fill isn't the ground it's on, and the current one's isn't a match's.)
+      expect(every.background).not.toBe(layers.at(-1))
+      expect(current.background).not.toBe(every.background)
+      expect(await contrast(page, [...layers, every.background], every.color)).toBeGreaterThan(4.5)
+      expect(await contrast(page, [...layers, current.background], current.color)).toBeGreaterThan(
+        4.5,
+      )
+    }, theme).toPass({ timeout: 5_000 })
   }
 })
 
