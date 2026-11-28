@@ -42,12 +42,28 @@ interface Helm {
   linted: (chart: string) => string
 }
 
+/**
+ * The helm Lumovi ships, fetched: tried again after each wait where get.helm.sh gave no answer or
+ * failed (a 5xx), never where it refused it or what came isn't Helm's.
+ */
+async function fetched(dir: string): Promise<string> {
+  for (const wait of [5_000, 15_000]) {
+    try {
+      return await fetchHelm(process.platform, process.arch, dir)
+    } catch (error) {
+      if (!(error instanceof TypeError) && !/answered 5\d\d/.test(String(error))) throw error
+      await new Promise((resolve) => setTimeout(resolve, wait))
+    }
+  }
+  return fetchHelm(process.platform, process.arch, dir)
+}
+
 /** Tests that read through the helm Lumovi ships: fetched once for each worker. */
 const withHelm = test.extend<object, { helm: Helm }>({
   helm: [
     async ({ workerTemp }, use) => {
       const root = mkdtempSync(join(workerTemp, 'helm-'))
-      const binary = await fetchHelm(process.platform, process.arch, join(root, 'bin'))
+      const binary = await fetched(join(root, 'bin'))
       const env = {
         ...process.env,
         HELM_CACHE_HOME: join(root, 'cache'),
