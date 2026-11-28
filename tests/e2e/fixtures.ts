@@ -27,7 +27,7 @@ import {
 } from '@playwright/test'
 import { CONTEXTS, startTestClusters, type TestClusters } from '../mock-cluster/kubeconfig.ts'
 import { startMockDownloads, type MockDownloads } from '../mock-downloads/server.ts'
-import { endedWhole, test as base, testTempFolder } from '../temp-folders.ts'
+import { endedNaming, endedWhole, test as base, testTempFolder } from '../temp-folders.ts'
 
 export { CONTEXTS, expect }
 export { DEMO, LARGE, SANDBOX, DEMO_TOKEN, MISSING_PLUGIN } from '../mock-cluster/kubeconfig.ts'
@@ -39,6 +39,8 @@ export interface LaunchOptions {
   env?: Record<string, string | undefined>
   /** Reuse a user-data directory, e.g. to test persistence across restarts. */
   userDataDir?: string
+  /** Told the app's user data before it starts (the launch fixture's, to end one cut short). */
+  starting?: (userDataDir: string) => void
   /** Theme to seed into settings.json before launch. */
   theme?: 'system' | 'light' | 'dark'
   args?: string[]
@@ -121,6 +123,8 @@ export async function launchApp(
   options: LaunchOptions = {},
 ): Promise<Lumovi> {
   const userDataDir = options.userDataDir ?? mkdtempSync(join(tmpdir(), 'lumovi-user-'))
+  // (Said before it starts: an app whose start is cut short has no handle to end it by.)
+  options.starting?.(userDataDir)
   if (options.theme) {
     mkdirSync(userDataDir, { recursive: true })
     writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ theme: options.theme }))
@@ -411,7 +415,9 @@ function diagnoseShells(path: string) {
   // each said as soon as it's known.
   const loads = ask(
     'what PowerShell gets through',
-    "$w = [Diagnostics.Stopwatch]::StartNew(); [Console]::WriteLine('{0} processes listed by .NET in {1}ms' -f [Diagnostics.Process]::GetProcesses().Length, $w.ElapsedMilliseconds); $w.Restart(); Import-Module Microsoft.PowerShell.Utility; [Console]::WriteLine('a module loaded in {0}ms' -f $w.ElapsedMilliseconds)",
+    // (Each format in parentheses of its own: in a method's call, a comma ends its argument, and
+    // -f would be given one value of two, failing every time.)
+    "$w = [Diagnostics.Stopwatch]::StartNew(); [Console]::WriteLine(('{0} processes listed by .NET in {1}ms' -f [Diagnostics.Process]::GetProcesses().Length, $w.ElapsedMilliseconds)); $w.Restart(); Import-Module Microsoft.PowerShell.Utility; [Console]::WriteLine(('a module loaded in {0}ms' -f $w.ElapsedMilliseconds))",
   )
   if (!loads) {
     appendFileSync(path, '\n(PowerShell hangs just now: no cmdlet is asked anything more.)')
@@ -518,6 +524,8 @@ export const test = base.extend<
   },
   launch: async ({ clusters, downloads }, use, testInfo) => {
     const launched: Lumovi[] = []
+    // Every app's user data, from before it starts: what's left of one that never finished.
+    const starting: string[] = []
     // On CI, failures keep a trace (DOM snapshots, actions, console) to see what happened.
     const trace = Boolean(process.env.CI)
     const profiles: (() => Promise<void>)[] = []
@@ -525,6 +533,7 @@ export const test = base.extend<
       const helmDir = mkdtempSync(join(tmpdir(), 'lumovi-helm-'))
       const instance = await launchApp(clusters.kubeconfigPath, {
         ...options,
+        starting: (dir) => starting.push(dir),
         env: {
           LUMOVI_HELM: FAKE_HELM,
           FAKE_HELM_DIR: helmDir,
@@ -572,6 +581,15 @@ export const test = base.extend<
     // (After the traces, which a failure is read from too; before Lumovi closes its terminals.)
     if (trace && failed) diagnoseShells(testInfo.outputPath('diagnostics.txt'))
     for (const instance of launched) await instance.close()
+    // An app whose start the test's time cut short (or that failed as it started) was never
+    // handed back, and nothing else would end it: with its user data still open, its test's folder
+    // couldn't go (EPERM on Windows, LMV-409). Ended by what names its user data.
+    for (const dir of starting.filter(
+      (dir) => !launched.some((done) => done.userDataDir === dir),
+    )) {
+      console.warn(`An app this test started never finished starting: it's ended (${dir}).`)
+      await endedNaming(dir)
+    }
   },
   lumovi: async ({ launch }, use) => {
     await use(await launch())

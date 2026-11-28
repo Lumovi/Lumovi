@@ -93,6 +93,15 @@ export async function endedWhole(child: ChildProcess, named: string): Promise<vo
     }
   }
   child.kill('SIGKILL')
+  await endedNaming(named)
+}
+
+/**
+ * Ends whatever names `named` (a path only they have: an app's user data), and waits until
+ * nothing does: an app with no handle left to end it by, as one is whose start a test's timeout
+ * cut short.
+ */
+export async function endedNaming(named: string): Promise<void> {
   const until = Date.now() + ENDED_WITHIN_MS
   for (let left = naming(named); left.length > 0; left = naming(named)) {
     if (Date.now() > until) {

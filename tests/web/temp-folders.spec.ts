@@ -9,6 +9,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import {
+  endedNaming,
   endedWhole,
   naming,
   processes,
@@ -45,6 +46,29 @@ test('a process ended outright goes with all it started, and so does whatever na
         // (Ended meanwhile.)
       }
     }
+  }
+})
+
+test('what names a folder is ended by that alone, with no handle to it: as an app whose start was cut short is', async ({
+  testTemp,
+}) => {
+  const named = mkdtempSync(join(testTemp, 'app-'))
+  // Two stand-ins, neither of them ours to end by a handle: each only names the folder.
+  const keep = ['-e', 'console.log("on"); setInterval(() => {}, 1000)', named]
+  const started = [0, 1].map(() =>
+    spawn(process.execPath, keep, { stdio: ['ignore', 'pipe', 'inherit'] }),
+  )
+  try {
+    await Promise.all(
+      started.map((each) => new Promise<void>((on) => each.stdout!.once('data', () => on()))),
+    )
+    await expect.poll(() => naming(named).length).toBe(2)
+    await endedNaming(named)
+    expect(naming(named)).toEqual([])
+    // (And a folder nothing names: nothing to wait for.)
+    await endedNaming(named)
+  } finally {
+    for (const each of started) each.kill()
   }
 })
 

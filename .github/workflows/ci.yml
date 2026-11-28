@@ -349,6 +349,27 @@ jobs:
         # Ubuntu 24.04 restricts the unprivileged user namespaces Electron's sandbox needs.
         if: runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # On a busy Windows runner, PowerShell has drawn nothing for minutes, every terminal test
+      # failing together (LMV-237, LMV-409): Windows' own scanner, and .NET's compiling as it
+      # starts. So the workspace, the temp folders and what the tests start are kept out of the
+      # scanner's way, .NET's queued compiling is done now, and PowerShell is started as the app
+      # starts it (its profile and all) until it starts quickly. Each says how it went; none fails.
+      - name: Ready Windows' terminals
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Add-MpPreference -ExclusionPath $env:GITHUB_WORKSPACE, $env:RUNNER_TEMP, $env:TEMP -ErrorAction SilentlyContinue
+          Add-MpPreference -ExclusionProcess 'powershell.exe', 'pwsh.exe', 'node.exe', 'electron.exe', 'Lumovi.exe' -ErrorAction SilentlyContinue
+          foreach ($framework in 'Framework', 'Framework64') {
+            $ngen = Join-Path $env:WINDIR "Microsoft.NET\$framework\v4.0.30319\ngen.exe"
+            if (Test-Path $ngen) { & $ngen executeQueuedItems /nologo | Out-Null }
+          }
+          foreach ($try in 1..5) {
+            $w = [Diagnostics.Stopwatch]::StartNew()
+            powershell.exe -NoLogo -Command "Write-Host 'ready'" | Out-Null
+            Write-Host "PowerShell started and said so in $($w.ElapsedMilliseconds) ms"
+            if ($w.ElapsedMilliseconds -lt 2000) { break }
+          }
       - *plugins-release
       - name: Build with coverage instrumentation
         env:

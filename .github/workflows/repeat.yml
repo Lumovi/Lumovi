@@ -64,6 +64,22 @@ jobs:
       - name: Allow Chromium's sandbox
         if: runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Ready Windows' terminals
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Add-MpPreference -ExclusionPath $env:GITHUB_WORKSPACE, $env:RUNNER_TEMP, $env:TEMP -ErrorAction SilentlyContinue
+          Add-MpPreference -ExclusionProcess 'powershell.exe', 'pwsh.exe', 'node.exe', 'electron.exe', 'Lumovi.exe' -ErrorAction SilentlyContinue
+          foreach ($framework in 'Framework', 'Framework64') {
+            $ngen = Join-Path $env:WINDIR "Microsoft.NET\$framework\v4.0.30319\ngen.exe"
+            if (Test-Path $ngen) { & $ngen executeQueuedItems /nologo | Out-Null }
+          }
+          foreach ($try in 1..5) {
+            $w = [Diagnostics.Stopwatch]::StartNew()
+            powershell.exe -NoLogo -Command "Write-Host 'ready'" | Out-Null
+            Write-Host "PowerShell started and said so in $($w.ElapsedMilliseconds) ms"
+            if ($w.ElapsedMilliseconds -lt 2000) { break }
+          }
       - name: Build with coverage instrumentation
         env:
           # The instrumented build is near Node's own heap limit (as CI's E2E job says).
