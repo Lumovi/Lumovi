@@ -119,6 +119,12 @@ const HARNESS = [
 ]
 export const isHarness = (path: string) => HARNESS.some((harness) => harness.test(path))
 
+/**
+ * The packages everything runs on, the app and its tests alike: a change to any of them (a
+ * Dependabot bump, most often) can break any test, so it runs everything too.
+ */
+export const isPackages = (path: string) => /^package(-lock)?\.json$/.test(path)
+
 /** A spec file of the desktop app's tests or the browser's: what a change to one runs in full. */
 const isSpec = (path: string) => /^tests\/(e2e|web)\/[^/]+\.spec\.ts$/.test(path)
 
@@ -291,6 +297,7 @@ export const SMOKE_SHARD_MINUTES = 30
 export function plan({
   event,
   branch = '',
+  author = '',
   changed,
   labels = [],
   namesASystem = [],
@@ -299,6 +306,8 @@ export function plan({
 }: {
   event: string | undefined
   branch?: string
+  /** Who opened the pull request (its author's login): Dependabot's, `dependabot[bot]`. */
+  author?: string
   changed: string[]
   /** The pull request's labels. */
   labels?: string[]
@@ -313,12 +322,22 @@ export function plan({
   const release = pullRequest && isRelease(branch)
   const askedFull = pullRequest && labels.includes(FULL_CI)
   // Everything, on every system: the nightly run, a run by hand, a release's pull request, one
-  // whose label asks, and a change to the tests' harness (a pull request's or a merge's). Any other
-  // merge to main runs what a pull request does: the nightly run, and the release's own, are the
-  // ones that run everything.
+  // whose label asks, and a change to the tests' harness or to the packages (a pull request's or
+  // a merge's). Any other merge to main runs what a pull request does: the nightly run, and the
+  // release's own, are the ones that run everything.
   const harness = changed.some(isHarness)
+  // A change to the packages runs everything; a pull request of Dependabot's alone runs the smoke
+  // set on its own, and everything once full-ci is added: started one at a time, so a Saturday's
+  // bumps don't hold every macOS machine at once. Its merge runs everything, as any other's.
+  const dependabot = pullRequest && author === 'dependabot[bot]'
+  const dependencies = changed.some(isPackages) && !dependabot
   const full =
-    event === 'schedule' || event === 'workflow_dispatch' || release || askedFull || harness
+    event === 'schedule' ||
+    event === 'workflow_dispatch' ||
+    release ||
+    askedFull ||
+    harness ||
+    dependencies
   // Docs alone run no tests on a pull request.
   const docs = pullRequest && !full && changed.length > 0 && changed.every(isDocs)
   const askedMacos = pullRequest && labels.includes(MACOS_FULL)
@@ -383,9 +402,11 @@ export function plan({
             ? `Everything, on every system, as its label asks (${FULL_CI}).`
             : harness
               ? 'Everything, on every system: it changes the tests’ harness, which any test can rest on.'
-              : !pullRequest
-                ? 'Main’s merge: the smoke set, what the merge touches, and where it asks, more (everything runs nightly).'
-                : `${changed.length} ${changed.length === 1 ? 'file' : 'files'} changed.`,
+              : dependencies
+                ? 'Everything, on every system: it changes the packages everything runs on.'
+                : !pullRequest
+                  ? 'Main’s merge: the smoke set, what the merge touches, and where it asks, more (everything runs nightly).'
+                  : `${changed.length} ${changed.length === 1 ? 'file' : 'files'} changed.`,
     docs ? 'Docs only: no E2E, packaging or integration tests.' : '',
     !full && !docs
       ? `On Linux, the smoke set and every spec file it changes${security ? ', with the security set' : ''}, in ${smokeShards} shards.`
@@ -469,6 +490,7 @@ if (import.meta.main) {
   const { docs, release, full, platforms, integration, browsers, packages, e2e, said } = plan({
     event,
     branch: process.env.GITHUB_HEAD_REF,
+    author: process.env.PR_AUTHOR,
     changed,
     labels: labelsNow(),
     namesASystem,

@@ -60,6 +60,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: scripts/judge.sh ci-changes.ts
       # A release's pull request runs everything once, of the commit that's released: its branch
       # holds all of main (so the merge tested is that commit, as it will be on main), and main is

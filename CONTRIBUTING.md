@@ -56,25 +56,28 @@ production. `LUMOVI_READ_ONLY=1 npm run dev` keeps every cluster read-only.
    It can merge once CI's _CI passed_ check is green: `main` requires it, of everyone, with no
    one able to bypass it.
 
-On a pull request, and on each merge to `main`, CI runs a short set quickly: on Linux, the smoke
-set (`tests/e2e/smoke.txt` and `tests/smoke.txt`) and every spec file the change touches, split over
-a few machines. Where the change touches what keeps people and their clusters safe (the main process
+On a pull request, and on each merge to `main`, CI runs a short set quickly: on Linux, the smoke set
+(`tests/e2e/smoke.txt` and `tests/smoke.txt`) and every spec file the change touches, split over a
+few machines. Where the change touches what keeps people and their clusters safe (the main process
 and preload, a plugin's box and door, a Secret's values masked and withheld, a read-only cluster's
 shells, the audit, and on a server who may do what, who it acts as, signing in and sessions: one
 table, `SECURITY` in `scripts/ci-changes.ts`, each entry with the specs that guard it, which a pull
-request adding such a file adds it to), those specs run too, with every browser engine. Where it touches what differs by system (anything but the pages and what they share, the
-server's own, the chart, the tests' spec files, docs and changelog entries; or a file whose text asks
-which system it's on, or reaches for what differs by system: `.platform`, `MOD_KEY`, `'win32'`, a
-path's separator, a process started, …), Windows and macOS run their smoke set
-(`tests/e2e/smoke.txt`). A change to how the packages are made builds and tries them on every
-system. Tests a pull request adds, or retitles, run 25 times on Linux, never tried again.
-`scripts/ci-changes.ts` says which, in the run's _What changed_ job.
+request adding such a file adds it to), those specs run too, with every browser engine. Where it
+touches what differs by system (anything but the pages and what they share, the server's own, the
+chart, the tests' spec files, docs and changelog entries; or a file whose text asks which system
+it's on, or reaches for what differs by system: `.platform`, `MOD_KEY`, `'win32'`, a path's
+separator, a process started, …), Windows and macOS run their smoke set (`tests/e2e/smoke.txt`). A
+change to how the packages are made builds and tries them on every system. Tests a pull request
+adds, or retitles, run 25 times on Linux, never tried again. `scripts/ci-changes.ts` says which, in
+the run's _What changed_ job.
 
 Everything, on every system, with the integration tests, the packages and the coverage gate, runs
 nightly on `main`, for a run by hand, for a release's pull request, where the label `full-ci` asks
 (`macos-full` asks for macOS's desktop tests in full), for a change to the tests' harness (their
-fixtures, helpers, mock clusters and Playwright's config), which any test can rest on, and for a
-change to the integration tests, which run only then.
+fixtures, helpers, mock clusters and Playwright's config), which any test can rest on, for a change
+to the packages (`package.json` or its lock), which any test can break (Dependabot's own pull
+request runs the quick set until `full-ci` is added, so its runs of everything start one at a time;
+its merge runs everything), and for a change to the integration tests, which run only then.
 
 A red run of `main` opens (or adds to) the `main-red` issue; only a green run of everything, of that
 commit or a later one, closes it. Tests that passed only when tried again are listed on the

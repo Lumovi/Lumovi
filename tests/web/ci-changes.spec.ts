@@ -12,6 +12,7 @@ import { expect, test } from '../temp-folders.ts'
 import {
   FULL_CI,
   isHarness,
+  isPackages,
   isRelease,
   NAMES_A_SYSTEM,
   namingASystem,
@@ -222,6 +223,35 @@ test('a change to the tests’ harness runs everything, on every system, as full
     // A merge of it too.
     expect(plan({ event: 'push', changed: [path] }).full, path).toBe(true)
   }
+  // And the packages everything runs on: a bump of any of them can break any test.
+  for (const changed of [['package.json', 'package-lock.json'], ['package-lock.json']]) {
+    const result = pr(changed)
+    expect(result, changed.join(' ')).toMatchObject({
+      full: true,
+      integration: true,
+      packages: true,
+    })
+    expect(shards(result, 'ubuntu-latest'), changed.join(' ')).toEqual(LINUX)
+    expect(result.said, changed.join(' ')).toContain('it changes the packages everything runs on')
+    expect(plan({ event: 'push', changed }).full, changed.join(' ')).toBe(true)
+    // Dependabot's pull request: the smoke set on its own, everything once full-ci is added, and
+    // its merge everything, as any other's.
+    const bumped = { event: 'pull_request', author: 'dependabot[bot]', changed }
+    expect(plan(bumped).full, changed.join(' ')).toBe(false)
+    expect(plan({ ...bumped, labels: [FULL_CI] }).full, changed.join(' ')).toBe(true)
+    expect(plan({ ...bumped, event: 'push' }).full, changed.join(' ')).toBe(true)
+    // (Anyone else's, whatever its branch is called: everything.)
+    expect(
+      plan({
+        event: 'pull_request',
+        author: 'someone',
+        branch: 'dependabot/npm_and_yarn/x',
+        changed,
+      }).full,
+      changed.join(' '),
+    ).toBe(true)
+  }
+  expect(isPackages('plugins/package.json')).toBe(false)
   // Not a spec file, a list of them, the tests' timings, nor the plugins' tests.
   for (const path of [
     'tests/e2e/lists.spec.ts',
@@ -340,9 +370,9 @@ test('every system runs for a file that asks which system it’s on, the harness
   ]) {
     const result = pr(changed)
     expect(result.platforms, changed.join(' ')).toBe(true)
-    // (The tests' harness runs everything: the next test.)
+    // (The tests' harness and the packages run everything: the next test.)
     expect(shards(result, 'windows-latest'), changed.join(' ')).toEqual(
-      changed.some(isHarness) ? FULL : ['smoke'],
+      changed.some((path) => isHarness(path) || isPackages(path)) ? FULL : ['smoke'],
     )
   }
   // A release's pull request, the labels' asks, nightly and a run by hand: every system. A merge
