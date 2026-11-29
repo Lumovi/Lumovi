@@ -68,6 +68,7 @@ import {
   fieldsOf,
   involved,
   readable,
+  readableChange,
   resolvedBy,
   rollouts,
   row,
@@ -1411,8 +1412,8 @@ export function registerTools(mcp: McpServer, t: ToolContext): void {
       title: c.title,
       done: c.done,
       reason: c.reason,
-      before: c.before && readable(c.before),
-      after: c.action === 'delete' ? null : readable(dryRun.data!),
+      // (A Secret's values hidden, and where one changes, said so.)
+      ...readableChange(c.before, c.action === 'delete' ? null : dryRun.data!),
       command: c.command,
       ...(c.manifest ? { manifest: c.manifest } : {}),
       ...(c.takesOver ? { takesOver: c.takesOver } : {}),

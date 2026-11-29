@@ -632,6 +632,67 @@ test('A change an assistant asks for shows a Secret’s values masked until aske
   expect((await deleting).text).toBe('The person rejected it in Lumovi. Nothing was changed.')
 })
 
+test('A change to a Secret’s values is reviewed line by line, with no value on either side', async ({
+  page,
+  clusters,
+}) => {
+  await openCluster(page)
+  await permit(page, [], { ...DEFAULTS, secrets: 'values' })
+  const client = await connect(page)
+  const b64 = (text: string) => Buffer.from(text).toString('base64')
+  const values = ['made-up-new', 'made-up-token']
+  const name = DEMO.secrets.postgresCredentials
+  const asking = call(client, 'apply_manifest', {
+    cluster: 'demo',
+    manifest: `apiVersion: v1\nkind: Secret\nmetadata:\n  name: ${name}\n  namespace: data\ndata:\n  username: ${b64('app')}\n  password: ${b64(values[0]!)}\n  token: ${b64(values[1]!)}\n  database: null\n`,
+    reason: 'Test.',
+  })
+  const dialog = page.getByRole('dialog', { name: `Change Secret ${name}` })
+  const changes = dialog.locator('pre[aria-label="Changes"]')
+  // (username is the same on both sides; database goes.)
+  await expect(changes.locator('[data-change="removed"]')).toHaveText([
+    '−  password: (hidden by Lumovi)',
+    '−  database: (hidden by Lumovi)',
+  ])
+  await expect(changes.locator('[data-change="added"]')).toHaveText([
+    '+  password: (changed, hidden by Lumovi)',
+    '+  token: (hidden by Lumovi)',
+  ])
+  // Neither side's value, old or new: said yes or no, so a failure prints none.
+  const shows = (value: string) => changes.evaluate((at, v) => at.textContent!.includes(v), value)
+  for (const value of [DEMO.postgresPassword, 'storefront', ...values]) {
+    expect(await shows(value)).toBe(false)
+    expect(await shows(b64(value))).toBe(false)
+  }
+  await dialog.getByRole('button', { name: 'Reject…' }).click()
+  await dialog.getByRole('button', { name: 'Reject', exact: true }).click()
+  expect((await asking).text).toBe('The person rejected it in Lumovi. Nothing was changed.')
+
+  // A Secret with no values, its labels changed: that alone.
+  clusters.demo.upsert({
+    apiVersion: 'v1',
+    kind: 'Secret',
+    metadata: { name: 'bare', namespace: 'default' },
+    type: 'Opaque',
+  })
+  const labelling = call(client, 'apply_manifest', {
+    cluster: 'demo',
+    manifest: `apiVersion: v1\nkind: Secret\nmetadata:\n  name: bare\n  namespace: default\n  labels:\n    team: shop\n`,
+    reason: 'Test.',
+  })
+  const bare = page.getByRole('dialog', { name: 'Change Secret bare' })
+  const bareChanges = bare.locator('pre[aria-label="Changes"]')
+  await expect(bareChanges.locator('[data-change="added"]')).toHaveText([
+    '+  labels:',
+    '+    team: shop',
+  ])
+  await expect(bareChanges.locator('[data-change="removed"]')).toHaveCount(0)
+  await bare.getByRole('button', { name: 'Reject…' }).click()
+  await bare.getByRole('button', { name: 'Reject', exact: true }).click()
+  expect((await labelling).text).toBe('The person rejected it in Lumovi. Nothing was changed.')
+  await client.close()
+})
+
 test('Labels the person can’t read count where they’re stricter', async ({ page, clusters }) => {
   await openCluster(page)
   const demo = clusters.demo

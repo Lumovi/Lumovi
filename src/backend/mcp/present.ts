@@ -48,12 +48,37 @@ export function readable(
   return copy
 }
 
+/**
+ * A change's object before and after, as the person approving it sees them: each `readable`, and
+ * where a Secret's value changes, the one after says so, with neither value (LMV-414). (A key
+ * added or removed is a line of its own already.)
+ */
+export function readableChange(
+  before: KubeObject | null,
+  after: KubeObject | null,
+): { before: KubeObject | null; after: KubeObject | null } {
+  const shown = { before: before && readable(before), after: after && readable(after) }
+  if (before?.kind !== 'Secret' || after?.kind !== 'Secret') return shown
+  // (By `data` alone: both are the API server's, a read and a dry run, which folds `stringData`
+  // into `data`. A `stringData` key, were there one, shows hidden on both sides all the same.)
+  const was = new Map(Object.entries((before.data ?? {}) as Record<string, string>))
+  const is = (after.data ?? {}) as Record<string, string>
+  const values = shown.after!.data as Record<string, string> | undefined
+  for (const key of Object.keys(values ?? {})) {
+    if (was.has(key) && was.get(key) !== is[key]) values![key] = HIDDEN_CHANGED
+  }
+  return shown
+}
+
 /** What an event is about. */
 export const involved = (event: KubeObject) =>
   event.involvedObject as { kind: string; name: string; namespace?: string }
 
 /** In place of what an assistant may not read: a Secret's values, env values. */
 export const HIDDEN = '(hidden by Lumovi)'
+
+/** In place of a Secret's value a change changes: that it changes, and neither value. */
+export const HIDDEN_CHANGED = '(changed, hidden by Lumovi)'
 
 /** Words in env names that say they hold what shouldn't be read: passwords, tokens, keys… */
 const SENSITIVE_WORDS = new Set(
