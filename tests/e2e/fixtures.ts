@@ -74,6 +74,19 @@ const HARNESS = ['-r', resolve('tests/e2e/harness.cjs')]
 /** The stand-in for helm the e2e tests run, instead of a real one. */
 const FAKE_HELM = resolve('tests/e2e/helm', process.platform === 'win32' ? 'helm.cmd' : 'helm')
 
+/** Lets every helm held in `dir` (its holds.json) go on, as the test that held it would have. */
+export function letGoOfHolds(dir: string): void {
+  let holds: Record<string, string>
+  try {
+    holds = JSON.parse(readFileSync(join(dir, 'holds.json'), 'utf8')) as Record<string, string>
+  } catch {
+    return
+  }
+  for (const released of Object.values(holds)) {
+    if (!existsSync(released)) writeFileSync(released, '')
+  }
+}
+
 /**
  * A step of closing the app, given at most `ms`: past that, it's said (with what it was) and
  * given up on, so a test that passed isn't failed by an app that's slow to go.
@@ -526,11 +539,14 @@ export const test = base.extend<
     const launched: Lumovi[] = []
     // Every app's user data, from before it starts: what's left of one that never finished.
     const starting: string[] = []
+    // And its helm's folder: a hold a test left behind is let go of as it ends.
+    const helmDirs: string[] = []
     // On CI, failures keep a trace (DOM snapshots, actions, console) to see what happened.
     const trace = Boolean(process.env.CI)
     const profiles: (() => Promise<void>)[] = []
     await use(async (options = {}) => {
       const helmDir = mkdtempSync(join(tmpdir(), 'lumovi-helm-'))
+      helmDirs.push(helmDir)
       const instance = await launchApp(clusters.kubeconfigPath, {
         ...options,
         starting: (dir) => starting.push(dir),
@@ -590,6 +606,9 @@ export const test = base.extend<
       console.warn(`An app this test started never finished starting: it's ended (${dir}).`)
       await endedNaming(dir)
     }
+    // A helm a test held (tests/e2e/helm/helm) and never let go of goes on and ends: so none
+    // outlives its test, holding its folder open, as the worker's teardown waits (LMV-409).
+    for (const dir of helmDirs) letGoOfHolds(dir)
   },
   lumovi: async ({ launch }, use) => {
     await use(await launch())

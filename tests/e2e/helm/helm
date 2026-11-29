@@ -56,7 +56,24 @@ const held = (() => {
 })()
 if (held) {
   const nap = new Int32Array(new SharedArrayBuffer(4))
-  while (!fs.existsSync(held)) Atomics.wait(nap, 0, 0, 50)
+  // Until then, or until what started it is gone: a helm held for a test that's over would wait
+  // for ever, its test's folder open (on Windows, the app's helm.cmd ended leaves its node).
+  const parent = process.ppid
+  const parentGone = () => {
+    // (Elsewhere a process whose parent ends is handed to another; on Windows its parent's id
+    // just stops answering.)
+    if (process.ppid !== parent) return true
+    try {
+      process.kill(parent, 0)
+      return false
+    } catch (error) {
+      return error.code !== 'EPERM'
+    }
+  }
+  while (!fs.existsSync(held)) {
+    if (parentGone()) process.exit(1)
+    Atomics.wait(nap, 0, 0, 50)
+  }
 }
 
 const responses = (() => {
