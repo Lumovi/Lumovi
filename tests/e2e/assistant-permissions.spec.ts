@@ -15,6 +15,7 @@ import type { AiDefaults, AiRule } from '../../src/shared/ai-permissions.ts'
 import type { AssistantsStatus } from '../../src/shared/assistants.ts'
 import { addMatcher, addRule, openPermissions, rulesNow } from './ai-rules.ts'
 import { DEMO, expect, openCluster, test } from './fixtures.ts'
+import { expectWrappedWhole, longValue } from './wraps.ts'
 
 const DEFAULTS = { changes: 'ask', secrets: 'keys', env: 'sensitive', logs: 'read' } as const
 
@@ -691,6 +692,25 @@ test('A change to a Secret’s values is reviewed line by line, with no value on
   await bare.getByRole('button', { name: 'Reject', exact: true }).click()
   expect((await labelling).text).toBe('The person rejected it in Lumovi. Nothing was changed.')
   await client.close()
+})
+
+test('an assistant’s asked-for change wraps a long changed line whole: nothing sideways, its end a scroll down', async ({
+  page,
+}) => {
+  await openCluster(page)
+  await permit(page, [])
+  const client = await connect(page)
+  const value = longValue()
+  const asking = call(client, 'apply_manifest', {
+    cluster: 'demo',
+    manifest: `apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: long\n  namespace: default\ndata:\n  LONG: ${value}\n`,
+    reason: 'Test.',
+  })
+  const dialog = page.getByRole('dialog', { name: 'Create ConfigMap long' })
+  await expectWrappedWhole(dialog.locator('pre[aria-label="Changes"]'), value)
+  await dialog.getByRole('button', { name: 'Reject…' }).click()
+  await dialog.getByRole('button', { name: 'Reject', exact: true }).click()
+  expect((await asking).text).toBe('The person rejected it in Lumovi. Nothing was changed.')
 })
 
 test('Labels the person can’t read count where they’re stricter', async ({ page, clusters }) => {

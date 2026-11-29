@@ -268,7 +268,7 @@ export function DeployDialog({
                   />
                 </div>
               )}
-              <DiffView diff={diff!} label="Manifest changes" />
+              <DiffView diff={diff!} label="Manifest changes" wraps />
             </div>
           )}
           {pending && waits && since !== undefined && (

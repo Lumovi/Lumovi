@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import { dialog, menuAction, open, toasts, writes } from './action-helpers.ts'
 import { DEMO, expect, goTo, openCluster, panel, row, test } from './fixtures.ts'
+import { expectWrappedWhole, longValue } from './wraps.ts'
 
 /** Replaces everything in the open YAML editor. */
 async function replaceYaml(page: Page, kind: string, name: string, yaml: string) {
@@ -85,6 +86,24 @@ test('edit an object as YAML: review the diff, then apply', async ({ page, clust
   // Cancelling leaves things as they were.
   await detail.getByRole('button', { name: 'Cancel' }).click()
   await expect(detail.getByRole('button', { name: 'Edit', exact: true })).toBeVisible()
+})
+
+test('a long changed line wraps whole in the review: nothing sideways, its end a scroll down', async ({
+  page,
+}) => {
+  await open(page, 'ConfigMaps', 'storefront-config')
+  const detail = panel(page, 'ConfigMap', 'storefront-config')
+  await detail.getByRole('tab', { name: 'YAML' }).click()
+  await detail.getByRole('button', { name: 'Edit', exact: true }).click()
+  const editor = editorText(page, 'ConfigMap', 'storefront-config')
+  await expect(editor).toBeFocused()
+  const value = longValue()
+  await editor.click()
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.insertText(`\n  LONG: ${value}`)
+  await page.keyboard.press('ControlOrMeta+s')
+  await expect(detail).toContainText('The cluster accepts this change')
+  await expectWrappedWhole(detail.locator('pre[aria-label="Changes"]'), value)
 })
 
 test('mistakes in the YAML are explained before anything is saved', async ({ page, clusters }) => {

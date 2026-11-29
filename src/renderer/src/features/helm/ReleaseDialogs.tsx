@@ -188,7 +188,7 @@ export function RollbackReleaseDialog({
                       />
                     )}
                   </div>
-                  <DiffView diff={manifest} label="Manifest changes" />
+                  <DiffView diff={manifest} label="Manifest changes" wraps />
                 </div>
               )}
             </div>

@@ -142,7 +142,7 @@ export function InstallStackDialog({
             )}
           </div>
           <div className="flex max-h-[45vh] min-h-0 flex-col overflow-hidden rounded-lg border border-line">
-            <DiffView diff={diff!} label="What it makes" />
+            <DiffView diff={diff!} label="What it makes" wraps />
           </div>
         </div>
       ) : (

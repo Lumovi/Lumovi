@@ -419,7 +419,7 @@ function ApprovalDialog({
                 </span>
               </p>
               <div className="flex max-h-[38vh] min-h-0 flex-col overflow-hidden rounded-lg border border-line">
-                <DiffView diff={diff} label="Changes" />
+                <DiffView diff={diff} label="Changes" wraps />
               </div>
             </section>
 

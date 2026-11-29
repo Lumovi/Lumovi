@@ -238,7 +238,7 @@ export function YamlEditor({ object, onDone }: { object: KubeObject; onDone: () 
       )}
 
       {diff ? (
-        <DiffView diff={diff} label="Changes" find={reviewFind} />
+        <DiffView diff={diff} label="Changes" find={reviewFind} wraps />
       ) : (
         <div className="min-h-0 flex-1 bg-surface-2/60">
           <CodeEditor
