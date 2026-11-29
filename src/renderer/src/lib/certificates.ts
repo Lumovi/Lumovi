@@ -3,7 +3,7 @@
  * that needs looking at soonest, and its words, alike in the Secrets list, a Secret's panel and
  * Needs attention. A bundle of roots, or a certificate Lumovi couldn't read, is never flagged.
  */
-import type { CertificateSummary } from '@shared/api'
+import type { CertificateSummary, KubeObject } from '@shared/api'
 import type { Health, Status } from '@shared/health'
 import { withTime } from '@renderer/lib/time'
 
@@ -119,15 +119,64 @@ export function certificateStatus(
 ): Status | null {
   const soonest = soonestOf(summaries, now)
   if (!soonest) return null
-  const { state, validity } = soonest
+  return stateStatus(soonest.state, soonest.validity, now)
+}
+
+/**
+ * A certificate's state, said: its name and how bad it is, and when it ends or ended. A Secret's
+ * says "Certificate expires…"; a Certificate's own (`own`) starts with its end: "Expires…".
+ */
+function stateStatus(
+  state: CertificateState,
+  validity: Validity,
+  now: number,
+  own = false,
+): Status {
   if (state === 'valid') return { health: 'healthy', label: 'Valid' }
   const detail =
     state === 'expired'
-      ? `Certificate expired ${inWords(now - validity.notAfter)} ago`
+      ? `expired ${inWords(now - validity.notAfter)} ago`
       : state === 'not-yet-valid'
-        ? `Certificate not valid until ${dateOf(validity.notBefore)}`
-        : `Certificate expires in ${inWords(validity.notAfter - now)}`
-  return { health: STATE_HEALTH[state], label: STATE_NAMES[state], detail }
+        ? `not valid until ${dateOf(validity.notBefore)}`
+        : `expires in ${inWords(validity.notAfter - now)}`
+  return {
+    health: STATE_HEALTH[state],
+    label: STATE_NAMES[state],
+    detail: own ? detail[0]!.toUpperCase() + detail.slice(1) : `Certificate ${detail}`,
+  }
+}
+
+/** cert-manager's kind of what it issues, as Lumovi names it. */
+export const ISSUED = 'Certificate.cert-manager.io'
+
+/**
+ * A cert-manager Certificate's status, as Needs attention says it (LMV-343): its end, near or
+ * past (or its start not yet come), from what cert-manager says of it (`status.notAfter`), never
+ * its Secret; and `own`, its status as its own list says it. Where both say something's wrong, the
+ * worse of the two (Expired or Not yet valid, then failing, then Expires soon), its end said
+ * first, then cert-manager's words.
+ */
+export function issuedStatus(certificate: KubeObject, own: Status, now: number): Status {
+  const end = issuedEnd(certificate, now)
+  const flagged = own.health === 'critical' || own.health === 'warning'
+  if (!end) return own
+  if (!flagged) return end
+  const rank = (status: Status, isEnd: boolean) =>
+    (status.health === 'critical' ? 0 : 2) + (isEnd ? 0 : 1)
+  const worse = rank(end, true) < rank(own, false) ? end : own
+  const said = own.detail ?? (worse === own ? undefined : own.label)
+  return { ...worse, detail: [end.detail, said].filter(Boolean).join(' · ') }
+}
+
+/** A Certificate's end, said, where it's near or past (or its start not yet come); else none. */
+function issuedEnd(certificate: KubeObject, now: number): Status | null {
+  const status = certificate.status as { notBefore?: string; notAfter?: string } | undefined
+  const notAfter = Date.parse(status?.notAfter ?? '')
+  if (Number.isNaN(notAfter)) return null
+  const notBefore = Date.parse(status?.notBefore ?? '')
+  const validity = { notBefore: Number.isNaN(notBefore) ? -Infinity : notBefore, notAfter }
+  const state = stateOf(validity, now)
+  return state === 'valid' ? null : stateStatus(state, validity, now, true)
 }
 
 /** The Secrets list's Expires cell: "in 87d", "3d ago", "Not yet valid"; none without one. */

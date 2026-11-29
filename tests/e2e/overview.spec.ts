@@ -1,3 +1,4 @@
+import { CUSTOM } from '../mock-cluster/fixtures/custom.ts'
 import {
   CONTEXTS,
   DEMO,
@@ -145,6 +146,74 @@ test.describe('demo cluster', () => {
     await expect(panel(page, 'Deployment', DEMO.deployments.recommendations)).toBeVisible()
   })
 
+  test('points at cert-manager’s Certificates that expire soon or aren’t Ready, from their own status, reading no Secret', async ({
+    page,
+    clusters,
+  }) => {
+    const DAY = 24 * 60 * 60 * 1000
+    const at = (offset: number) => new Date(Date.now() + offset).toISOString()
+    const FAILED = 'The certificate request has failed to complete and will be retried'
+    const ready = { type: 'Ready', status: 'True', reason: 'Ready', message: 'Up to date' }
+    const failed = { type: 'Ready', status: 'False', reason: 'Failed', message: FAILED }
+    /** A Certificate in shop whose certificate ends in `days` (and two hours). */
+    const certificate = (name: string, days: number, condition: object, from = true) =>
+      clusters.demo.upsert({
+        apiVersion: 'cert-manager.io/v1',
+        kind: 'Certificate',
+        metadata: { name, namespace: 'shop', creationTimestamp: at(-80 * DAY) },
+        spec: { secretName: name, issuerRef: { name: 'letsencrypt', kind: 'ClusterIssuer' } },
+        status: {
+          conditions: [condition],
+          ...(from ? { notBefore: at(-84 * DAY) } : {}),
+          notAfter: at(days * DAY + 2 * 60 * 60 * 1000),
+        },
+      })
+    certificate('expiring-tls', 6, ready)
+    // Failing to renew and near its end: the worse of the two, its end said first.
+    certificate('renewing-tls', 3, failed)
+    certificate('gone-tls', -3, failed)
+    // Without cert-manager's own words: its reason said, where its end is the worse.
+    const unsaid = { type: 'Ready', status: 'False', reason: 'Failed' }
+    certificate('quiet-tls', 4, unsaid)
+    certificate('silent-past-tls', -5, unsaid)
+    // Its start not said: its end alone.
+    certificate('startless-tls', 5, ready, false)
+    const attention = page.getByRole('list', { name: 'Needs attention' })
+    const more = page.getByRole('button', { name: /^Show all \d+$/ })
+    const row = (name: string) => attention.getByRole('button', { name: new RegExp(name) })
+    await expect(more.or(row('expiring-tls'))).toBeVisible()
+    if (await more.isVisible()) await more.click()
+    await expect(row('expiring-tls')).toContainText('Expires soon')
+    // (Its own row names the kind once.)
+    await expect(row('expiring-tls')).toContainText('Certificate · shop · Expires in 6 days')
+    await expect(row('expiring-tls')).not.toContainText('Certificate expires')
+    await expect(row('renewing-tls')).toContainText('Failed')
+    await expect(row('renewing-tls')).not.toContainText('Expires soon')
+    await expect(row('renewing-tls')).toContainText(
+      `Certificate · shop · Expires in 3 days · ${FAILED}`,
+    )
+    await expect(row('gone-tls')).toContainText('Expired')
+    await expect(row('gone-tls')).toContainText(
+      `Certificate · shop · Expired 2 days ago · ${FAILED}`,
+    )
+    await expect(row('quiet-tls')).toContainText('Failed')
+    await expect(row('quiet-tls')).toHaveText(/Certificate · shop · Expires in 4 days$/)
+    await expect(row('silent-past-tls')).toContainText('Expired')
+    await expect(row('silent-past-tls')).toHaveText(
+      /Certificate · shop · Expired 4 days ago · Failed$/,
+    )
+    await expect(row('startless-tls')).toContainText('Certificate · shop · Expires in 5 days')
+    // Else as its own list says it: failed, not one cert-manager is still issuing, nor a fine one.
+    await expect(row(CUSTOM.certificates.failing)).toContainText('Failed')
+    await expect(row(CUSTOM.certificates.failing)).toContainText('Certificate · shop')
+    await expect(row(CUSTOM.certificates.issuing)).toHaveCount(0)
+    await expect(row(CUSTOM.certificates.ready)).toHaveCount(0)
+    await row('expiring-tls').click()
+    await expect(panel(page, 'Certificate', 'expiring-tls')).toBeVisible()
+    // What it says comes from the Certificates alone: no Secret is read.
+    expect(clusters.demo.requests.filter((r) => /\/secrets(\/|$)/.test(r.path))).toEqual([])
+  })
+
   test('shows recent warnings', async ({ page }) => {
     const warnings = page.getByRole('list', { name: 'Recent warnings' })
     await expect(warnings.getByRole('listitem')).toHaveCount(6)
@@ -163,7 +232,7 @@ test.describe('demo cluster', () => {
   })
 })
 
-test('explains missing metrics and a calm cluster', async ({ page }) => {
+test('explains missing metrics and a calm cluster', async ({ page, clusters }) => {
   await openCluster(page, CONTEXTS.sandbox)
   await expect(page.getByRole('region', { name: 'Nodes ready' })).toContainText('All ready')
   await expect(page.getByRole('region', { name: 'Pods running' })).toContainText('No pods yet')
@@ -178,6 +247,8 @@ test('explains missing metrics and a calm cluster', async ({ page }) => {
   await expect(page.getByText('Everything looks healthy.')).toBeVisible()
   await expect(page.getByText('No warnings. Nice.')).toBeVisible()
   await expect(page.getByRole('list', { name: 'Top CPU' })).toHaveCount(0)
+  // Without cert-manager, nothing is asked of certificates.
+  expect(clusters.sandbox.requests.filter((r) => r.path.includes('certificates'))).toEqual([])
 })
 
 test('shows an error when the cluster is unreachable', async ({ page }) => {

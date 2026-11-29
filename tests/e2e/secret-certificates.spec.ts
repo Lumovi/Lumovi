@@ -66,7 +66,7 @@ test('the Secrets list says when each certificate ends and flags those that need
   try {
     const { page } = await launch()
     await openCluster(page)
-    // The Overview reads no Secret, and says nothing of certificates.
+    // The Overview reads no Secret, and says nothing of the certificates in them.
     await expect(page.getByRole('heading', { name: 'Needs attention' })).toBeVisible()
     await expect(page.getByText(/^Certificate (expires|expired|not valid)/)).toHaveCount(0)
     expect(clusters.demo.requests.some((r) => r.path.endsWith('/secrets'))).toBe(false)

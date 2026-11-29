@@ -18,8 +18,10 @@ import { useGo } from '@renderer/hooks/go'
 import { timesOf, useAlerts, useHistorySource, useUsageRange } from '@renderer/hooks/history'
 import { useOpenObject } from '@renderer/hooks/open-object'
 import { useContexts, useList, useMetrics, useVersion } from '@renderer/hooks/queries'
+import { useResources } from '@renderer/hooks/resources'
 import { useNodeUsage } from '@renderer/hooks/usage'
 import type { KubeApiError } from '@renderer/lib/api'
+import { ISSUED, issuedStatus } from '@renderer/lib/certificates'
 import { namedNamespaces } from '@renderer/lib/namespaces'
 import { cn } from '@renderer/lib/cn'
 import { age, formatBytes, formatCpu, hostOf, percent, pluralize } from '@renderer/lib/format'
@@ -64,6 +66,10 @@ export function OverviewPage() {
   // Quotas nearly full or full: what a rollout that stalls often comes down to. (Not read, not
   // said: a person whose access doesn't list them has the rest of the page.)
   const quotas = useList('ResourceQuota')
+  // cert-manager's Certificates, where it's installed: what's wrong with one, from what it says of
+  // itself (no Secret is read for it).
+  const issuing = useResources().data?.some((resource) => resource.kind === ISSUED) ?? false
+  const certificates = useList(ISSUED, { enabled: issuing })
   const podMetrics = useMetrics('pods', namespaces)
   const usage = useNodeUsage()
   const version = useVersion(context)
@@ -174,6 +180,11 @@ export function OverviewPage() {
                     object,
                   })),
                 ]}
+                flagged={(certificates.data ?? []).map((object) => ({
+                  kind: ISSUED as ResourceKind,
+                  object,
+                  status: issuedStatus(object, statusOf(ISSUED, object), Date.now()),
+                }))}
               />
             )}
           </Body>
@@ -664,14 +675,21 @@ export function MiniMeter({ label, value, node }: { label: string; value: number
 function Attention({
   pods,
   workloads,
+  flagged = [],
 }: {
   pods: KubeObject[]
   workloads: { kind: ResourceKind; object: KubeObject }[]
+  /** Objects whose status is said already: a cert-manager Certificate's, say. */
+  flagged?: { kind: ResourceKind; object: KubeObject; status: Status }[]
 }) {
   const open = useOpen()
   const phone = useLayout() === 'phone'
-  const items = [...workloads, ...pods.map((object) => ({ kind: 'Pod' as ResourceKind, object }))]
-    .map((item) => ({ ...item, status: statusOf(item.kind, item.object) }))
+  const items = [
+    ...[...workloads, ...pods.map((object) => ({ kind: 'Pod' as ResourceKind, object }))].map(
+      (item) => ({ ...item, status: statusOf(item.kind, item.object) }),
+    ),
+    ...flagged,
+  ]
     .filter((item) => item.status.health === 'critical' || item.status.health === 'warning')
     .sort((a, b) => HEALTH_RANK[a.status.health] - HEALTH_RANK[b.status.health])
 
@@ -702,7 +720,7 @@ function Attention({
                 }
                 status={<StatusPill status={status} />}
                 facts={[
-                  kind,
+                  kindShown(kind),
                   ...(object.metadata.namespace ? [object.metadata.namespace] : []),
                   ...(status.detail ? [status.detail] : []),
                 ]}
@@ -719,7 +737,7 @@ function Attention({
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{object.metadata.name}</span>
                   <span className="block truncate text-xs text-ink-3">
-                    {kind} · {object.metadata.namespace}
+                    {kindShown(kind)} · {object.metadata.namespace}
                     {status.detail && ` · ${status.detail}`}
                   </span>
                 </span>
@@ -740,6 +758,10 @@ function Attention({
     </>
   )
 }
+
+/** A kind as a row says it: "Certificate" for "Certificate.cert-manager.io". */
+const kindShown = (kind: ResourceKind) =>
+  kind.includes('.') ? kind.slice(0, kind.indexOf('.')) : kind
 
 function Warnings({ events }: { events: KubeObject[] }) {
   const open = useOpen()
