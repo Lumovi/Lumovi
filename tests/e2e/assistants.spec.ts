@@ -1010,7 +1010,7 @@ test('Manifests are applied as kubectl apply --server-side does', async ({ page,
     'kubectl apply --server-side --force-conflicts --field-manager=lumovi -f feature-flags.yaml -n shop --context demo',
   )
   await create.getByText('The manifest VS Code gave').click()
-  await expect(create.locator('details pre')).toHaveText(manifest)
+  await expect(create.locator('details pre [data-line]')).toHaveText(manifest.trim().split('\n'))
   await create.getByRole('button', { name: /^Approve/ }).click()
   expect((await creating).text).toMatch(/^Created configmap feature-flags, approved in Lumovi\./)
   const applied = clusters.demo.requests.filter(

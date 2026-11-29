@@ -1,6 +1,7 @@
 /**
- * A change dialog's diff wraps a long changed line whole (LMV-297): nothing of it scrolls
- * sideways or is cut at the box's edge, and its end is reached by scrolling down alone.
+ * A change dialog's diff, and the manifest an assistant gave, wrap a long line whole (LMV-297):
+ * nothing of it scrolls sideways or is cut at the box's edge, and its end is reached by scrolling
+ * down alone.
  */
 import type { Locator } from '@playwright/test'
 import { expect } from '@playwright/test'
@@ -8,9 +9,16 @@ import { expect } from '@playwright/test'
 /** A value of `length` characters with no space among them, ending in `Z`. */
 export const longValue = (length = 2000) => `${'a'.repeat(length - 1)}Z`
 
-/** The diff `pre` wraps its added line of `value` whole: none sideways, its end a scroll away. */
-export async function expectWrappedWhole(pre: Locator, value: string) {
-  const added = pre.locator('[data-change="added"]').filter({ hasText: value.slice(-40) })
+/**
+ * The `pre` wraps its line of `value` whole (a diff's added line, or the `row` given): none
+ * sideways, its end a scroll away.
+ */
+export async function expectWrappedWhole(
+  pre: Locator,
+  value: string,
+  row = '[data-change="added"]',
+) {
+  const added = pre.locator(row).filter({ hasText: value.slice(-40) })
   await expect(added).toHaveCount(1)
   // Nothing wider than the box: no sideways scroll, nothing cut at its edge.
   expect(await pre.evaluate((box) => box.scrollWidth - box.clientWidth)).toBeLessThanOrEqual(0)

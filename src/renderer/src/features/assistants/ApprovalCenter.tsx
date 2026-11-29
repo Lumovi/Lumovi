@@ -20,6 +20,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
 } from 'react'
@@ -232,6 +233,24 @@ export function forDiff(object: KubeObject | null): string {
     ...metadata
   } = rest.metadata
   return toYaml({ ...rest, metadata })
+}
+
+/**
+ * Text whose long lines wrap whole, as a change's review does (LMV-297): what runs over a line goes
+ * under its own text, two characters in, nothing of it out of view sideways. (Each line is masked
+ * already, where it's masked: wrapping changes nothing of what's shown.)
+ */
+function WrappedLines({ text }: { text: string }) {
+  return text.split('\n').map((line, i) => (
+    <span
+      key={i}
+      data-line=""
+      style={{ '--lead': `${line.length - line.trimStart().length + 2}ch` } as CSSProperties}
+      className="block pl-[var(--lead)] -indent-[var(--lead)] wrap-anywhere whitespace-pre-wrap"
+    >
+      {line || ' '}
+    </span>
+  ))
 }
 
 /** Seconds left until `at`, counting down. */
@@ -451,8 +470,11 @@ function ApprovalDialog({
                     />
                   </div>
                 )}
-                <pre className="max-h-60 overflow-auto border-t border-line px-3 py-2 font-mono text-xs leading-relaxed text-ink-2 selectable">
-                  {manifest.trim()}
+                <pre
+                  data-manifest=""
+                  className="max-h-60 overflow-x-hidden overflow-y-auto border-t border-line px-3 py-2 font-mono text-xs leading-relaxed text-ink-2 selectable"
+                >
+                  <WrappedLines text={manifest.trim()} />
                 </pre>
               </details>
             )}

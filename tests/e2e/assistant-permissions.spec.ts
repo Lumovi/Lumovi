@@ -694,7 +694,7 @@ test('A change to a Secret’s values is reviewed line by line, with no value on
   await client.close()
 })
 
-test('an assistant’s asked-for change wraps a long changed line whole: nothing sideways, its end a scroll down', async ({
+test('an assistant’s asked-for change wraps a long line whole, in its diff and in the manifest it gave: nothing sideways, its end a scroll down', async ({
   page,
 }) => {
   await openCluster(page)
@@ -703,11 +703,56 @@ test('an assistant’s asked-for change wraps a long changed line whole: nothing
   const value = longValue()
   const asking = call(client, 'apply_manifest', {
     cluster: 'demo',
-    manifest: `apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: long\n  namespace: default\ndata:\n  LONG: ${value}\n`,
+    manifest: `apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: long\n  namespace: default\n\ndata:\n  LONG: ${value}\n`,
     reason: 'Test.',
   })
   const dialog = page.getByRole('dialog', { name: 'Create ConfigMap long' })
   await expectWrappedWhole(dialog.locator('pre[aria-label="Changes"]'), value)
+  await dialog.getByText(/^The manifest .* gave$/).click()
+  await expectWrappedWhole(dialog.locator('pre[data-manifest]'), value, '[data-line]')
+  // A blank line keeps its row.
+  const lines = dialog.locator('pre[data-manifest] [data-line]')
+  await expect(lines).toHaveCount(8)
+  expect(
+    await lines.nth(5).evaluate((line) => line.getBoundingClientRect().height),
+  ).toBeGreaterThan(5)
+  await dialog.getByRole('button', { name: 'Reject…' }).click()
+  await dialog.getByRole('button', { name: 'Reject', exact: true }).click()
+  expect((await asking).text).toBe('The person rejected it in Lumovi. Nothing was changed.')
+})
+
+test('the manifest an assistant gave wraps a Secret’s long line, masked or revealed, and what it masks stays masked, its note on its line', async ({
+  page,
+}) => {
+  await openCluster(page)
+  await permit(page, [], { ...DEFAULTS, secrets: 'values' })
+  const client = await connect(page)
+  const value = Buffer.from(longValue(1500)).toString('base64')
+  // Written so Lumovi can't tell what's secret in it: hidden whole, saying so.
+  const asking = call(client, 'apply_manifest', {
+    cluster: 'demo',
+    manifest: `--- {apiVersion: v1, kind: Secret, metadata: {name: masked, namespace: default}, data: {password: ${value}}}\n`,
+    reason: 'Test.',
+  })
+  const dialog = page.getByRole('dialog', { name: 'Create Secret masked' })
+  await dialog.getByText(/^The manifest .* gave$/).click()
+  const pre = dialog.locator('pre[data-manifest]')
+  const lines = pre.locator('[data-line]')
+  // Said yes or no, and in numbers: a failure prints no value.
+  const shows = () => pre.evaluate((at, v) => at.textContent!.includes(v), value)
+  const sideways = () => pre.evaluate((box) => box.scrollWidth - box.clientWidth)
+  await expect(lines).toHaveCount(1)
+  await expect(lines).toContainText('--- ')
+  await expect(lines).toContainText('# Hidden whole: Lumovi can’t tell what’s secret here.')
+  expect(await shows()).toBe(false)
+  expect(await sideways()).toBeLessThanOrEqual(0)
+  await dialog.getByRole('button', { name: 'Reveal values' }).click()
+  await expect.poll(shows).toBe(true)
+  await expect(lines).toHaveCount(1)
+  expect(await sideways()).toBeLessThanOrEqual(0)
+  expect(await lines.evaluate((line) => line.getBoundingClientRect().height)).toBeGreaterThan(100)
+  await dialog.getByRole('button', { name: 'Hide values' }).click()
+  await expect.poll(shows).toBe(false)
   await dialog.getByRole('button', { name: 'Reject…' }).click()
   await dialog.getByRole('button', { name: 'Reject', exact: true }).click()
   expect((await asking).text).toBe('The person rejected it in Lumovi. Nothing was changed.')
