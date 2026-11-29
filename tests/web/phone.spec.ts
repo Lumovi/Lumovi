@@ -15,7 +15,7 @@ import {
   REFUSED_CALL,
   signInNarrow,
 } from './phone.ts'
-import { expectWrappedWhole, longValue } from '../e2e/wraps.ts'
+import { expectWrappedWhole, longValue, twoLinesManifest } from '../e2e/wraps.ts'
 
 test.use({ viewport: PHONE, hasTouch: true, isMobile: true })
 
@@ -728,6 +728,27 @@ test('an assistant’s change with a long value: its diff wraps it whole on a ph
   })
   await page.getByRole('button', { name: /1 change from Claude Code waits for you/ }).click()
   const sheet = page.getByRole('dialog', { name: 'Create ConfigMap long' })
+  await expectWrappedWhole(sheet.locator('pre[aria-label="Changes"]'), value)
+})
+
+test('every line of an assistant’s change is in view on a phone, however it’s set in', async ({
+  page,
+  serve,
+}) => {
+  const served = await serve({ env: { LUMOVI_APPROVAL_SLICE_MS: '1500' } })
+  await page.setViewportSize({ width: 1440, height: 920 })
+  await signIn(page, `${served.url}cluster/demo`, PEOPLE.alice.token)
+  const { client } = await connect(page, served)
+  await page.setViewportSize(PHONE)
+  await page.goto(`${served.url}cluster/demo`)
+  const value = longValue()
+  await call(client, 'apply_manifest', {
+    cluster: 'demo',
+    manifest: twoLinesManifest('set-in', value),
+    reason: 'Test.',
+  })
+  await page.getByRole('button', { name: /1 change from Claude Code waits for you/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Create ConfigMap set-in' })
   await expectWrappedWhole(sheet.locator('pre[aria-label="Changes"]'), value)
 })
 

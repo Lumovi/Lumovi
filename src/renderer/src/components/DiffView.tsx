@@ -128,7 +128,7 @@ function Line({ line, wrapping, phone }: { line: DiffLine; wrapping: boolean; ph
       data-change={line.type}
       data-find-text=""
       // What runs over a wrapped line goes under its own text, two characters in: past the
-      // sign's column and the line's own indent.
+      // sign's column and the line's own indent, at most 40% of the box in, so its text is in it.
       style={
         wrapping
           ? ({
@@ -140,8 +140,8 @@ function Line({ line, wrapping, phone }: { line: DiffLine; wrapping: boolean; ph
         'px-5 whitespace-pre',
         wrapping &&
           (phone
-            ? 'pr-4 pl-[calc(1rem+1.5rem+var(--lead))] -indent-[calc(1.5rem+var(--lead))] wrap-anywhere whitespace-pre-wrap'
-            : 'pr-5 pl-[calc(1.25rem+1.5rem+var(--lead))] -indent-[calc(1.5rem+var(--lead))] wrap-anywhere whitespace-pre-wrap'),
+            ? 'pr-4 pl-[calc(1rem+1.5rem+min(var(--lead),40%))] -indent-[calc(1.5rem+min(var(--lead),40%))] wrap-anywhere whitespace-pre-wrap'
+            : 'pr-5 pl-[calc(1.25rem+1.5rem+min(var(--lead),40%))] -indent-[calc(1.5rem+min(var(--lead),40%))] wrap-anywhere whitespace-pre-wrap'),
         line.type === 'added' && 'bg-good/10 text-good-text',
         line.type === 'removed' && 'bg-critical/10 text-critical-text',
         line.type === 'same' && 'text-ink-2',

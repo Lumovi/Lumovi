@@ -237,8 +237,9 @@ export function forDiff(object: KubeObject | null): string {
 
 /**
  * Text whose long lines wrap whole, as a change's review does (LMV-297): what runs over a line goes
- * under its own text, two characters in, nothing of it out of view sideways. (Each line is masked
- * already, where it's masked: wrapping changes nothing of what's shown.)
+ * under its own text, two characters in (at most 40% of the box in), nothing of it out of view
+ * sideways. (Each line is masked already, where it's masked: wrapping changes nothing of what's
+ * shown.)
  */
 function WrappedLines({ text }: { text: string }) {
   return text.split('\n').map((line, i) => (
@@ -246,7 +247,7 @@ function WrappedLines({ text }: { text: string }) {
       key={i}
       data-line=""
       style={{ '--lead': `${line.length - line.trimStart().length + 2}ch` } as CSSProperties}
-      className="block pl-[var(--lead)] -indent-[var(--lead)] wrap-anywhere whitespace-pre-wrap"
+      className="block pl-[min(var(--lead),40%)] -indent-[min(var(--lead),40%)] wrap-anywhere whitespace-pre-wrap"
     >
       {line || ' '}
     </span>

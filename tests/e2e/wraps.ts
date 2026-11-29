@@ -6,6 +6,13 @@
 import type { Locator } from '@playwright/test'
 import { expect } from '@playwright/test'
 
+/** A value of two lines, as a manifest may give it: `first`, then `value`, set in. */
+export const twoLines = (value: string) => `first\n${' '.repeat(200)}${value}`
+
+/** A ConfigMap's manifest whose value `LONG` is `twoLines(value)`, written as a block. */
+export const twoLinesManifest = (name: string, value: string) =>
+  `apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: ${name}\n  namespace: default\ndata:\n  LONG: |\n    ${twoLines(value).split('\n').join('\n    ')}\n`
+
 /** A value of `length` characters with no space among them, ending in `Z`. */
 export const longValue = (length = 2000) => `${'a'.repeat(length - 1)}Z`
 

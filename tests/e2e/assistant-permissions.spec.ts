@@ -15,7 +15,7 @@ import type { AiDefaults, AiRule } from '../../src/shared/ai-permissions.ts'
 import type { AssistantsStatus } from '../../src/shared/assistants.ts'
 import { addMatcher, addRule, openPermissions, rulesNow } from './ai-rules.ts'
 import { DEMO, expect, openCluster, test } from './fixtures.ts'
-import { expectWrappedWhole, longValue } from './wraps.ts'
+import { expectWrappedWhole, longValue, twoLinesManifest } from './wraps.ts'
 
 const DEFAULTS = { changes: 'ask', secrets: 'keys', env: 'sensitive', logs: 'read' } as const
 
@@ -716,6 +716,27 @@ test('an assistant’s asked-for change wraps a long line whole, in its diff and
   expect(
     await lines.nth(5).evaluate((line) => line.getBoundingClientRect().height),
   ).toBeGreaterThan(5)
+  await dialog.getByRole('button', { name: 'Reject…' }).click()
+  await dialog.getByRole('button', { name: 'Reject', exact: true }).click()
+  expect((await asking).text).toBe('The person rejected it in Lumovi. Nothing was changed.')
+})
+
+test('every line of an assistant’s change is in view, in its diff and in the manifest it gave, however it’s set in', async ({
+  page,
+}) => {
+  await openCluster(page)
+  await permit(page, [])
+  const client = await connect(page)
+  const value = longValue()
+  const asking = call(client, 'apply_manifest', {
+    cluster: 'demo',
+    manifest: twoLinesManifest('set-in', value),
+    reason: 'Test.',
+  })
+  const dialog = page.getByRole('dialog', { name: 'Create ConfigMap set-in' })
+  await expectWrappedWhole(dialog.locator('pre[aria-label="Changes"]'), value)
+  await dialog.getByText(/^The manifest .* gave$/).click()
+  await expectWrappedWhole(dialog.locator('pre[data-manifest]'), value, '[data-line]')
   await dialog.getByRole('button', { name: 'Reject…' }).click()
   await dialog.getByRole('button', { name: 'Reject', exact: true }).click()
   expect((await asking).text).toBe('The person rejected it in Lumovi. Nothing was changed.')

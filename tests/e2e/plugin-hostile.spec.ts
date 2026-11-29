@@ -15,6 +15,7 @@ import { READ_LIMITS } from '../../src/shared/plugin-reads.ts'
 import { STAND_IN, type RecordedRequest } from '../mock-cluster/server.ts'
 import { holds } from '../holds.ts'
 import { placed } from '../placed.ts'
+import { expectWrappedWhole, longValue, twoLines } from './wraps.ts'
 import { CONTEXTS, expect, openCluster, panel, row, test } from './fixtures.ts'
 
 const TINKER = `apiVersion: lumovi.dev/v1beta1
@@ -552,6 +553,43 @@ const FAKES = `box.then(({ post, listen }) => {
   })
 })
 `
+
+/** Its code: a header whose button proposes `note` as the first widget's spec.note. */
+const NOTING = (note: string) => `box.then(({ post, listen }) => {
+  const NOTE = ${JSON.stringify(note)}
+  const commit = (steps) => post(JSON.stringify({ commit: steps }))
+  const buttons = [{ key: 'note', name: 'Note', changes: true }]
+  let widget
+  listen((text) => {
+    const said = JSON.parse(text)
+    if (said.open) {
+      post(JSON.stringify({ read: 1, what: 'list', kind: 'example.com/Widget' }))
+      commit([['make', 1, 'Header', { name: 'ready', buttons, onPress: 'press' }], ['put', 0, 1]])
+    }
+    if (said.read === 1 && said.objects) widget = said.objects[0] && said.objects[0].token
+    if (said.call === 'press') post(JSON.stringify({ propose: 1, press: said.press, change: { action: 'patch', target: widget, patch: { spec: { note: NOTE } } } }))
+  })
+})
+`
+
+test('every line of a plugin’s proposed change is in view in Lumovi’s dialog, however it’s set in', async ({
+  launch,
+}) => {
+  const value = longValue()
+  const folder = mkdtempSync(join(tmpdir(), 'lumovi-included-'))
+  writeFileSync(join(folder, 'tinker.yaml'), TINKER)
+  writeFileSync(join(folder, 'tinker.js'), NOTING(twoLines(value)))
+  const { page } = await launch({ env: { LUMOVI_TEST_INCLUDED_PLUGINS_DIR: folder } })
+  await openCluster(page)
+  await go(page, `#/cluster/${CONTEXTS.demo}/plugins/tinker/overview`)
+  await expect(body(page).locator('h2').first()).toContainText('ready', { timeout: 20_000 })
+  await body(page).getByRole('button', { name: 'Note', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toBeVisible({ timeout: 15_000 })
+  await expectWrappedWhole(dialog.locator('pre[aria-label="Changes"]'), value)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+})
 
 test('a page that draws what reads like Lumovi’s dialog draws no dialog, and none of it over Lumovi’s header; Lumovi’s own is over it, and the page under it takes no press', async ({
   launch,
