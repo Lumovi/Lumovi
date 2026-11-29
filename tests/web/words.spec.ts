@@ -8,18 +8,22 @@ import { expect, test } from '../temp-folders.ts'
 
 const ROOT = join(import.meta.dirname, '..', '..')
 
-/** Every file of the app's own, and the README. */
+/** Every file of the app's own, the README, and the chart's. */
 const OWN = [
   ...readdirSync(join(ROOT, 'src'), { recursive: true, encoding: 'utf8' })
     .filter((path) => /\.(ts|tsx)$/.test(path))
     .map((path) => join('src', path)),
   'README.md',
+  ...readdirSync(join(ROOT, 'charts'), { recursive: true, encoding: 'utf8' })
+    .filter((path) => /(^|[\\/])README\.md$/.test(path))
+    .map((path) => join('charts', path)),
 ]
 
 test('Lumovi says it has a built-in MCP server, never that it is one', () => {
   expect(OWN.length).toBeGreaterThan(100)
   const saying = OWN.filter((path) =>
-    /\bis an MCP server\b/i.test(readFileSync(join(ROOT, path), 'utf8')),
+    // (However its lines are broken.)
+    /\bis\s+an\s+MCP\s+server\b/i.test(readFileSync(join(ROOT, path), 'utf8')),
   )
   expect(saying).toEqual([])
   const page = readFileSync(

@@ -233,9 +233,9 @@ and the [Changelog](CHANGELOG.md).
 ## Security and privacy
 
 - **Your permissions, nothing more.** Lumovi asks the cluster what you may do before
-  offering it. In a cluster, everyone signs in and works with their own RBAC, the browser
-  never holds a token (its only credential is a session cookie), and Lumovi never acts as
-  Kubernetes' own users or groups.
+  offering it. In a cluster, everyone signs in and works with their own RBAC, the browser keeps
+  no token (one you sign in with goes to the server once, and after that its only credential is
+  a session cookie), and Lumovi never acts as Kubernetes' own users or groups.
 - **No telemetry, no accounts.** The desktop app connects only to your clusters (and through
   them to Prometheus), to the chart repositories and registries you install or upgrade from,
   to [Artifact Hub](https://artifacthub.io) when you search it for charts, to
