@@ -209,6 +209,27 @@ export function audited(served: Served, action?: string): AuditEvent[] {
   )
 }
 
+/**
+ * What a server's audit has, soon: its events (of one action, if given; `pick` takes what's
+ * compared from them), read again until they're as expected, since each is written a little
+ * after what it records. (`audited` reads them once.)
+ */
+export function auditedSoon<T = AuditEvent[]>(
+  served: Served,
+  action?: string,
+  pick?: (events: AuditEvent[]) => T,
+) {
+  return expect.poll(() => {
+    const events = audited(served, action)
+    return (pick ? pick(events) : events) as T
+  })
+}
+
+/** What a server has written on its output, soon (`pick` takes what's compared from it). */
+export function loggedSoon<T = string>(served: Served, pick?: (log: string) => T) {
+  return expect.poll(() => (pick ? pick(served.log()) : served.log()) as T)
+}
+
 /** Signing in and out, as the audit log has it: what, how it went, said how, by whom, why. */
 export const signIns = (served: Served) =>
   audited(served)

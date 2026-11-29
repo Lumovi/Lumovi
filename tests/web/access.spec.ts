@@ -15,11 +15,13 @@ import { call, connect } from './assistant-client.ts'
 import { as, fleetEnv } from './fleet.ts'
 import {
   audited,
+  auditedSoon,
   DEMO,
   DEMO_TOKEN,
   expect,
   freePort,
   inCluster,
+  loggedSoon,
   PEOPLE,
   refusedConfig,
   signIn,
@@ -1184,7 +1186,7 @@ test('AI assistants never do more than their person may', async ({
       name: DEMO.pods.coredns[0],
     }),
   ).toMatchObject({ error: true })
-  expect(audited(served, 'assistant.tool').at(-1)!.error).toContain(
+  await auditedSoon(served, 'assistant.tool', (events) => events.at(-1)?.error).toContain(
     'kube-system is hidden: Lumovi’s admins don’t let the person',
   )
   expect(
@@ -1317,12 +1319,12 @@ test('kept in a ConfigMap of the namespace Lumovi runs in, as the chart keeps it
     page.getByRole('combobox', { name: 'Node shells for Everyone', exact: true }),
   ).toHaveValue('off')
   // Changed by hand where it's kept, not on the page: recorded, as changed outside Lumovi.
-  expect(audited(served, 'access.changed').map((e) => e.summary)).toEqual([
+  await auditedSoon(served, 'access.changed', (events) => events.map((e) => e.summary)).toEqual([
     'Changed what everyone may do: Logs: Read them → Off',
     'Changed outside Lumovi: Changed what everyone may do: Shells: Open them → Off',
     'Changed outside Lumovi: Changed what everyone may do: Node shells: Open them → Off',
   ])
-  expect(audited(served, 'access.changed').at(-1)).toMatchObject({
+  await auditedSoon(served, 'access.changed', (events) => events.at(-1)).toMatchObject({
     actor: { user: 'lumovi', via: 'server' },
     details: { outside: true },
   })
@@ -1351,7 +1353,7 @@ test('kept in a ConfigMap of the namespace Lumovi runs in, as the chart keeps it
     .toContain(
       'Access: Lumovi recorded a change made outside it, and can’t seal it, so it’s recorded again as Lumovi starts:',
     )
-  expect(audited(served, 'access.changed').at(-1)!.summary).toBe(
+  await auditedSoon(served, 'access.changed', (events) => events.at(-1)?.summary).toBe(
     'Changed outside Lumovi: Changed what everyone may do: Logs: Off → Read them',
   )
   unsealable()
@@ -1372,7 +1374,7 @@ test('kept in a ConfigMap of the namespace Lumovi runs in, as the chart keeps it
   await new Promise((done) => setTimeout(done, 1_000))
   demo.upsert(configMap({ 'access.json': JSON.stringify({ version: 1, policy: good }) }))
   await expect.poll(() => served.log()).toContain('Access: Lumovi reads who may do what again.')
-  expect(served.log().split('can’t read who may do what again').length).toBe(2)
+  await loggedSoon(served, (log) => log.split('can’t read who may do what again').length).toBe(2)
 
   // Lumovi can't write it: not saved, and said why.
   const refusing = demo.fail(/\/configmaps\/lumovi-access$/, { status: 403 })
@@ -1534,12 +1536,12 @@ profiles:
 `,
     },
   })
-  expect(served.log()).toContain(
+  await loggedSoon(served).toContain(
     'Access: the grant “Old platform grant”, the grant “Gone profile”, the limit “Temps” named groups or profiles the chart no longer has, and no longer apply.',
   )
   // Written by hand while no Lumovi ran: recorded as it starts, then sealed (as it was written,
   // what no longer applies too), so it's recorded once.
-  expect(audited(served, 'access.changed')).toMatchObject([
+  await auditedSoon(served, 'access.changed').toMatchObject([
     {
       actor: { user: 'lumovi', via: 'server' },
       summary: 'Changed outside Lumovi, while it wasn’t running: what it was before can’t be known',
@@ -1565,14 +1567,16 @@ profiles:
   await expect(page.getByRole('article')).toHaveText([/^Nobody yet/])
   // Said once, however often it's read again.
   await new Promise((done) => setTimeout(done, 1_000))
-  expect(served.log().split('named groups or profiles the chart no longer has')).toHaveLength(2)
+  await loggedSoon(served, (log) =>
+    log.split('named groups or profiles the chart no longer has'),
+  ).toHaveLength(2)
 })
 
 test('kept in memory, an admin is told it doesn’t last', async ({ page, context, serve }) => {
   const served = await serve({
     env: { LUMOVI_AUTH: 'proxy', LUMOVI_ADMINS: 'user:ana@example.com' },
   })
-  expect(served.log()).toContain(
+  await loggedSoon(served).toContain(
     'Access settings are kept in memory: they’re lost when Lumovi stops. Set LUMOVI_DATA_DIR, or install the Helm chart, to keep them.',
   )
   await as(context, 'ana@example.com', '')
@@ -1805,7 +1809,7 @@ test('every change, said as it was and as it is', async ({ page, context, serve 
     }, policy)
   expect(await save(before)).toBe(true)
   expect(await save(after)).toBe(true)
-  expect(audited(served, 'access.changed').at(-1)!.details!.changes).toEqual([
+  await auditedSoon(served, 'access.changed', (events) => events.at(-1)?.details?.changes).toEqual([
     'Changed the group “Engineers”: renamed it from “Developers”; described it; added SRE team; added oncall; took out Devs; added bo@example.com; took out amy@example.com',
     'Changed the group “SRE”: described it',
     'Changed the group “Ops”: added cy@example.com',

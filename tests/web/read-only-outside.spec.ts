@@ -9,7 +9,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { audited, expect, test, type Served } from './fixtures.ts'
+import { audited, auditedSoon, expect, loggedSoon, test, type Served } from './fixtures.ts'
 import { as } from './fleet.ts'
 import { holds } from '../holds.ts'
 
@@ -85,13 +85,15 @@ test('read-only taken off where the server keeps it is put back, recorded, and s
         details: { outside: true, how: 'deleted', found: null, readOnly: true },
       }),
     ])
-  expect(served.log()).toContain(
+  await loggedSoon(served).toContain(
     'What’s set for demo was changed outside Lumovi: its setting was deleted where Lumovi keeps it. Lumovi kept the stricter (read-only again), and it’s recorded in the audit log.',
   )
-  expect(await settings(page)).toMatchObject({
-    readOnly: ['demo'],
-    changedOutside: { demo: { how: 'deleted', readOnly: 'restored', restored: [] } },
-  })
+  await expect
+    .poll(() => settings(page))
+    .toMatchObject({
+      readOnly: ['demo'],
+      changedOutside: { demo: { how: 'deleted', readOnly: 'restored', restored: [] } },
+    })
   await expect(banner(page)).toContainText(
     'demo’s read-only was turned off outside Lumovi, and Lumovi made it read-only again. On ',
   )
@@ -130,7 +132,9 @@ test('read-only taken off where the server keeps it is put back, recorded, and s
   await banner(second).getByRole('button', { name: 'Keep it read-only' }).click()
   await expect(banner(second)).toHaveCount(0)
   await expect(banner(page)).toHaveCount(0, { timeout: 20_000 })
-  expect((await settings(page)).readOnlyBy?.demo?.by).toBe('admin@example.com')
+  await expect
+    .poll(async () => (await settings(page)).readOnlyBy?.demo?.by)
+    .toBe('admin@example.com')
   await expect
     .poll(() => audited(other, 'read-only.changed').at(-1))
     .toMatchObject({ actor: expect.objectContaining({ user: 'admin@example.com' }) })
@@ -172,7 +176,9 @@ test('an older copy put back can’t take read-only off, nor bring back what Lum
       'Changed outside Lumovi: demo’s read-only was turned off, as an older copy of its setting was put back where Lumovi keeps it, and Lumovi made it read-only again',
     details: { outside: true, how: 'replaced', readOnly: true },
   })
-  expect(outside(served, 'node-shell.changed')).toEqual([
+  await auditedSoon(served, 'node-shell.changed', (events) =>
+    events.filter((event) => event.details?.outside === true),
+  ).toEqual([
     expect.objectContaining({
       summary:
         'Changed outside Lumovi: demo’s node shells were changed, as an older copy of its setting was put back where Lumovi keeps it, and Lumovi put back what it last set',
@@ -249,7 +255,7 @@ test('an entry made again, after one was deleted while no server ran, counts abo
   keep(dir, { ...entries(dir), [demoName(dir)]: changeable })
   await expect.poll(() => outside(again).length, { timeout: 30_000 }).toBe(1)
   expect(outside(again)[0]).toMatchObject({ details: { how: 'replaced', readOnly: true } })
-  expect(await settings(page)).toMatchObject({ readOnly: ['demo'] })
+  await expect.poll(() => settings(page)).toMatchObject({ readOnly: ['demo'] })
 })
 
 test('a server keeping its state in memory says to run one replica', async ({ serve }) => {
