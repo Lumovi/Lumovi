@@ -5,9 +5,8 @@
  */
 import { execFileSync, spawn } from 'node:child_process'
 import { mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { letGoOfHolds } from '../e2e/fixtures.ts'
+import { letGoOfHolds } from '../helm-holds.ts'
 import { expect, test } from './fixtures.ts'
 
 const HELM = resolve('tests/e2e/helm/helm')
@@ -21,17 +20,19 @@ const running = (pid: number) => {
   }
 }
 
-/** A folder for helm, its upgrade held until `released` is there. */
-function held() {
-  const dir = mkdtempSync(join(tmpdir(), 'lumovi-fake-helm-'))
+/** A folder for helm in `under`, its upgrade held until `released` is there. */
+function held(under: string) {
+  const dir = mkdtempSync(join(under, 'helm-'))
   const released = join(dir, 'released')
   writeFileSync(join(dir, 'holds.json'), JSON.stringify({ upgrade: released }))
   return { dir, released }
 }
 
-test('a held helm ends when what started it is gone, and goes on when its hold is let go of', async () => {
+test('a held helm ends when what started it is gone, and goes on when its hold is let go of', async ({
+  testTemp,
+}) => {
   // Started by a process that says its helm's id and is gone a moment later.
-  const { dir } = held()
+  const { dir } = held(testTemp)
   const starter = `const helm = require('node:child_process').spawn(process.execPath, [${JSON.stringify(HELM)}, 'upgrade', 'shop'], { stdio: 'ignore' }); process.stdout.write(String(helm.pid)); setTimeout(() => process.exit(0), 300)`
   const said = execFileSync(process.execPath, ['-e', starter], {
     env: { ...process.env, FAKE_HELM_DIR: dir, NODE_OPTIONS: '' },
@@ -43,7 +44,7 @@ test('a held helm ends when what started it is gone, and goes on when its hold i
   await expect.poll(() => running(pid), { timeout: 5_000 }).toBe(false)
 
   // Held by a test that's still there: it waits, and goes on once the hold is let go of.
-  const second = held()
+  const second = held(testTemp)
   const helm = spawn(process.execPath, [HELM, 'upgrade', 'shop'], {
     env: { ...process.env, FAKE_HELM_DIR: second.dir, NODE_OPTIONS: '' },
     stdio: 'ignore',
@@ -54,5 +55,5 @@ test('a held helm ends when what started it is gone, and goes on when its hold i
   await expect.poll(() => ended.then(() => 'ended'), { timeout: 5_000 }).toBe('ended')
   // (Letting go of what's already let go of, or of a folder with no holds, does nothing.)
   letGoOfHolds(second.dir)
-  letGoOfHolds(mkdtempSync(join(tmpdir(), 'lumovi-fake-helm-')))
+  letGoOfHolds(mkdtempSync(join(testTemp, 'helm-')))
 })

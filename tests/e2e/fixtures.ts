@@ -27,6 +27,7 @@ import {
 } from '@playwright/test'
 import { CONTEXTS, startTestClusters, type TestClusters } from '../mock-cluster/kubeconfig.ts'
 import { startMockDownloads, type MockDownloads } from '../mock-downloads/server.ts'
+import { letGoOfHolds } from '../helm-holds.ts'
 import { endedNaming, endedWhole, test as base, testTempFolder } from '../temp-folders.ts'
 
 export { CONTEXTS, expect }
@@ -73,19 +74,6 @@ const HARNESS = ['-r', resolve('tests/e2e/harness.cjs')]
 
 /** The stand-in for helm the e2e tests run, instead of a real one. */
 const FAKE_HELM = resolve('tests/e2e/helm', process.platform === 'win32' ? 'helm.cmd' : 'helm')
-
-/** Lets every helm held in `dir` (its holds.json) go on, as the test that held it would have. */
-export function letGoOfHolds(dir: string): void {
-  let holds: Record<string, string>
-  try {
-    holds = JSON.parse(readFileSync(join(dir, 'holds.json'), 'utf8')) as Record<string, string>
-  } catch {
-    return
-  }
-  for (const released of Object.values(holds)) {
-    if (!existsSync(released)) writeFileSync(released, '')
-  }
-}
 
 /**
  * A step of closing the app, given at most `ms`: past that, it's said (with what it was) and
