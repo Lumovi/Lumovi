@@ -777,6 +777,101 @@ test('on the desktop, a sign-in is in the file only as the keychain encrypted it
   }
 })
 
+test('on the desktop, a keychain that fails or goes is none: nothing is written with the key anyone has, and nothing kept is lost', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'lumovi-repositories-'))
+  try {
+    const file = join(dir, 'helm-repositories.json')
+    /** How the stand-in keychain behaves, one way at a time. */
+    const how = {
+      /** Its seals fail (a Secret Service that doesn't answer). */
+      sealFails: false,
+      /** After this many seals, they're with the key anyone has, or fail: the keychain gone. */
+      goneAfter: Infinity,
+      goneAs: 'v10' as 'v10' | 'failing',
+      /** Its key changed: what it sealed before is to be sealed again. */
+      rotated: false,
+      /** What it sealed can't be opened (another keychain's). */
+      openFails: false,
+    }
+    let sealed = 0
+    const keychain = {
+      isAsyncEncryptionAvailable: async () => true,
+      getSelectedStorageBackend: () => 'gnome_libsecret' as const,
+      encryptStringAsync: async (text: string) => {
+        if (how.sealFails) throw new Error('the Secret Service doesn’t answer')
+        if (sealed++ >= how.goneAfter) {
+          if (how.goneAs === 'failing') throw new Error('gone')
+          return Buffer.from(`v10${Buffer.from(text).toString('hex')}`)
+        }
+        return Buffer.from(`v11:${Buffer.from(text).toString('hex')}`)
+      },
+      decryptStringAsync: async (seal: Buffer) => {
+        if (how.openFails) throw new Error('another keychain’s')
+        return {
+          result: Buffer.from(seal.toString().replace(/^v1[01]:?/, ''), 'hex').toString(),
+          shouldReEncrypt: how.rotated,
+        }
+      },
+    }
+    const desktop = new DesktopRepositories(file, () => keychain as never, 'linux')
+    const repository = (id: string, name: string) => ({
+      id,
+      name,
+      kind: 'http' as const,
+      url: at(`/${name}`),
+      charts: [],
+      username: 'anna',
+    })
+    const a = repository('0123456789abcdef', 'acme')
+    const b = repository('fedcba9876543210', 'beta')
+    const written = () => readFileSync(file, 'utf8')
+    const secretOf = (id: string) =>
+      (
+        JSON.parse(written()) as { repositories: { id: string; secret?: string }[] }
+      ).repositories.find((r) => r.id === id)?.secret
+    await desktop.put(a, SECRET)
+    await desktop.put(b, 'beta-password')
+    const kept = written()
+
+    // A keychain whose seal fails is none: said so, and a sign-in isn't written at all.
+    how.sealFails = true
+    expect(await desktop.noSignIns()).toBe(NO_KEYCHAIN)
+    await expect(desktop.put({ ...a, id: 'aaaaaaaaaaaaaaaa' }, 'another')).rejects.toThrow(
+      NO_KEYCHAIN,
+    )
+    expect(written()).toBe(kept)
+    how.sealFails = false
+
+    // Its key changed, and it's gone by the time it seals again: with the key anyone has, the
+    // seal isn't written; failing, neither. The file is as it was, and the sign-in still opens.
+    how.rotated = true
+    for (const goneAs of ['v10', 'failing'] as const) {
+      Object.assign(how, { goneAs, goneAfter: sealed + 1 })
+      expect(await desktop.secret(a.id), goneAs).toBe(SECRET)
+      expect(written(), goneAs).toBe(kept)
+    }
+    Object.assign(how, { rotated: false, goneAfter: Infinity })
+    expect(await desktop.secret(a.id)).toBe(SECRET)
+
+    // What it can't open (another keychain's) is as if none were saved, and stays in the file.
+    how.openFails = true
+    expect(await desktop.secret(a.id)).toBeUndefined()
+    expect(written()).toBe(kept)
+    how.openFails = false
+
+    // A seal with the key anyone has, found in the file, is taken out of it: that one alone.
+    const anyones = Buffer.from(`v10${Buffer.from(SECRET).toString('hex')}`).toString('base64')
+    writeFileSync(file, kept.replace(secretOf(a.id)!, anyones))
+    const others = secretOf(b.id)
+    expect(await desktop.secret(a.id)).toBeUndefined()
+    expect(secretOf(a.id)).toBeUndefined()
+    expect(secretOf(b.id)).toBe(others)
+    expect(await desktop.secret(b.id)).toBe('beta-password')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('on a server, a repository is kept with its sign-in, in a file or only in memory, and listed without it', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'lumovi-repositories-state-'))
   try {
