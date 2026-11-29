@@ -15,6 +15,7 @@ import { READ_LIMITS } from '../../src/shared/plugin-reads.ts'
 import { STAND_IN, type RecordedRequest } from '../mock-cluster/server.ts'
 import { holds } from '../holds.ts'
 import { placed } from '../placed.ts'
+import { REFUSED } from '../refused-proposals.ts'
 import { CONTEXTS, expect, openCluster, panel, row, test } from './fixtures.ts'
 
 const TINKER = `apiVersion: lumovi.dev/v1beta1
@@ -552,6 +553,71 @@ const FAKES = `box.then(({ post, listen }) => {
   })
 })
 `
+
+/**
+ * Its code: a header whose button, pressed, has it propose each of `REFUSED` (tests/refused-
+ * proposals.ts) with that press; once each is answered, a whole change with the same press. The
+ * header says what came of them.
+ */
+const REFUSING = `box.then(({ post, listen }) => {
+  const TEXTS = ${JSON.stringify(REFUSED.map(({ text }) => text))}
+  const commit = (steps) => post(JSON.stringify({ commit: steps }))
+  const buttons = [{ key: 'try', name: 'Try', changes: true }]
+  const say = (name) => commit([['change', 1, { name, buttons, onPress: 'press' }]])
+  const outcomes = new Map()
+  let widget
+  let press
+  listen((text) => {
+    const said = JSON.parse(text)
+    if (said.open) {
+      post(JSON.stringify({ read: 1, what: 'list', kind: 'example.com/Widget' }))
+      commit([['make', 1, 'Header', { name: 'ready', buttons, onPress: 'press' }], ['put', 0, 1]])
+    }
+    if (said.read === 1 && said.objects) widget = said.objects[0] && said.objects[0].token
+    if (said.proposed) {
+      outcomes.set(said.proposed, said.outcome)
+      const refused = [...outcomes.values()].filter((outcome) => outcome === 'refused').length
+      say(outcomes.size + ' answered, ' + refused + ' refused' + (outcomes.has(1000) ? ', the whole one ' + outcomes.get(1000) : ''))
+      // (Every one but the last, whose number no answer can name.)
+      if (outcomes.size === TEXTS.length - 1 && !outcomes.has(1000)) {
+        post(JSON.stringify({ propose: 1000, press, change: { action: 'patch', target: widget, patch: { spec: { size: 9 } } } }))
+      }
+    }
+    if (said.call === 'press') {
+      press = said.press
+      const token = (value) => JSON.stringify(value)
+      for (const text of TEXTS) {
+        post(text.replaceAll('"<PRESS>"', token(press)).replaceAll('"<TARGET>"', token(widget)).replaceAll('"<IN>"', token(widget)))
+      }
+    }
+  })
+})
+`
+
+test('a proposal in any shape Lumovi refuses is answered refused, and spends nothing: the same press still proposes a whole one', async ({
+  launch,
+  clusters,
+}) => {
+  const folder = mkdtempSync(join(tmpdir(), 'lumovi-included-'))
+  writeFileSync(join(folder, 'tinker.yaml'), TINKER)
+  writeFileSync(join(folder, 'tinker.js'), REFUSING)
+  const { page } = await launch({ env: { LUMOVI_TEST_INCLUDED_PLUGINS_DIR: folder } })
+  await openCluster(page)
+  await go(page, `#/cluster/${CONTEXTS.demo}/plugins/tinker/overview`)
+  const said = body(page).locator('h2').first()
+  await expect(said).toContainText('ready', { timeout: 20_000 })
+  const before = clusters.demo.requests.length
+  await body(page).getByRole('button', { name: 'Try', exact: true }).click()
+  // Each refused (the last, numbered 0, unanswered); then the whole one opens Lumovi's dialog.
+  const refused = REFUSED.length - 1
+  await expect(said).toContainText(`${refused} answered, ${refused} refused`)
+  await expect(page.getByRole('dialog')).toBeVisible({ timeout: 15_000 })
+  await page.keyboard.press('Escape')
+  await expect(said).toContainText(
+    `${refused + 1} answered, ${refused} refused, the whole one cancelled`,
+  )
+  expect(askedOfTheWidget(clusters, before).written).toEqual([])
+})
 
 test('a page that draws what reads like Lumovi’s dialog draws no dialog, and none of it over Lumovi’s header; Lumovi’s own is over it, and the page under it takes no press', async ({
   launch,

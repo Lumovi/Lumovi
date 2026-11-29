@@ -23,6 +23,7 @@ import {
   type FieldValue,
   type Proposed,
 } from '../../src/shared/plugin-changes.ts'
+import { REFUSED } from '../refused-proposals.ts'
 import { Tokens } from '../../src/shared/plugin-presses.ts'
 import { parse as parseYaml } from 'yaml'
 import {
@@ -1142,4 +1143,19 @@ test('what a change harms: its fileâ€™s paths and values, checked against whatâ€
   expect(proposalProblem(proposal({ harm: [{ path: 'a..b', detail: 'x' }] }))).toMatch(
     /^propose\.harm\[0\]\.path: /,
   )
+})
+
+test('each proposal of the refused ones is refused, in words of its own', () => {
+  const said = REFUSED.map(({ text }) =>
+    proposalProblem(
+      JSON.parse(
+        text
+          .replaceAll('"<PRESS>"', '"p1"')
+          .replaceAll('"<TARGET>"', '"o1"')
+          .replaceAll('"<IN>"', '"o2"'),
+      ),
+    ),
+  )
+  expect(said).toEqual(REFUSED.map(({ refusal }) => refusal))
+  expect(new Set(said).size).toBe(REFUSED.length)
 })
