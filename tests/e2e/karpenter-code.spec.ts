@@ -29,6 +29,21 @@ test('Karpenter’s overview, drawn by its code: its tiles, its node pools again
   await openKarpenter(page)
   // What's ready, coming and going, a tile each.
   await expect(page.getByRole('region', { name: 'Node pools ready' })).toContainText('2/3')
+  // It scrolls in its own frame alone: the page around it has no room to scroll, at any size.
+  for (const size of [
+    { width: 1024, height: 640 },
+    { width: 1440, height: 900 },
+  ]) {
+    await page.setViewportSize(size)
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const content = document.getElementById('content')!
+          return content.scrollHeight - content.clientHeight
+        }),
+      )
+      .toBe(0)
+  }
   await expect(page.getByRole('region', { name: 'Nodes ready' })).toContainText('2/3')
   await expect(page.getByRole('region', { name: 'Launching' })).toContainText('1 pod waiting')
   // Each node pool, with what its nodes take of its limits.

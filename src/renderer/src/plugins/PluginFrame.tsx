@@ -200,7 +200,7 @@ export function PluginFrame({
         <StaleNotice error={{ message: notices.stale }} onRetry={onRetry} />
       )}
       {!end && notices.cut && <CutLine cut={notices.cut} />}
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div className="relative min-h-0 flex-1 overflow-auto">
         {end ? (
           waiting && end.why === 'not-handed' && WAITING.has(end.refused) ? (
             <WaitingPage

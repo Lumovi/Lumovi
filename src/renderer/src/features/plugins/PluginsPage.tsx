@@ -199,16 +199,19 @@ export function PluginsPage() {
     // another plugin, whose row is the one to open.
     setByHand(asked === undefined ? { key: byHand.key } : undefined)
   }
-  // The row the address asked for is brought into view by its own first line (the plugin's
-  // name, not only what it asks under it), once each time the address names one.
-  const broughtIntoView = useRef<string>(undefined)
+  // The address that last named one: the page opens at its top, its search set to that plugin and
+  // its row open, nothing scrolled. Once each time the address names one: what's done to the search
+  // after holds, until it names another.
+  const [filledFor, setFilledFor] = useState<string>()
+  // Its row's first line takes the focus, as it opens, without scrolling: once each time too.
+  const focused = useRef<string>(undefined)
   useEffect(() => {
-    if (asked === undefined) broughtIntoView.current = undefined
+    if (asked === undefined) focused.current = undefined
   }, [asked])
-  const intoView = (element: HTMLElement | null) => {
-    if (!element || !asked || broughtIntoView.current === asked) return
-    broughtIntoView.current = asked
-    element.scrollIntoView({ block: 'start' })
+  const focusRow = (element: HTMLElement | null) => {
+    if (!element || !asked || focused.current === asked) return
+    focused.current = asked
+    element.querySelector<HTMLElement>('[data-plugin-row]')?.focus({ preventScroll: true })
   }
 
   if (!plugins) return <Loading label="Reading the plugins…" />
@@ -368,6 +371,15 @@ export function PluginsPage() {
     ? (rows.find((row) => row.plugin?.name === asked && inUse(row)) ??
       rows.find((row) => row.plugin?.name === asked))
     : undefined
+  if (asked !== filledFor) {
+    setFilledFor(asked)
+    if (asked !== undefined) {
+      // Its title as the list shows it (or the name, where none is listed), and every filter's
+      // rows, so none hides it.
+      setSearch(askedRow?.title ?? asked)
+      setFilter('all')
+    }
+  }
   const opened = byHand ? byHand.key : askedRow?.key
   const setOpened = (key: string | undefined) => {
     setByHand({ key, instead: asked })
@@ -534,12 +546,9 @@ export function PluginsPage() {
                 {shown.map((row) => (
                   <Fragment key={row.key}>
                     <tr
-                      ref={row.key === askedRow?.key ? intoView : undefined}
+                      ref={row.key === askedRow?.key ? focusRow : undefined}
                       data-state={row.state}
-                      className={cn(
-                        'scroll-mt-10 align-top',
-                        row.state === 'replaced' && 'text-ink-3',
-                      )}
+                      className={cn('align-top', row.state === 'replaced' && 'text-ink-3')}
                     >
                       <td className="border-b border-line py-3 pr-3 pl-5">
                         <Name

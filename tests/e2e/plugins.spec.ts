@@ -413,68 +413,107 @@ test('every plugin on one page: what’s in use on this cluster, and what each a
   await expect(heading(page)).toHaveText('Plugins')
 })
 
-test('a plugin’s row opens from the address that names it, and only a name does', async ({
+/** The Plugins page's own scroller, its search, and where it stands. */
+const pluginsPage = (page: Page) => {
+  const table = page.getByRole('table', { name: 'Plugins' })
+  const scroller = table.locator('xpath=ancestor::div[contains(@class,"overflow-y-auto")][1]')
+  return {
+    table,
+    search: page.getByPlaceholder('Search plugins'),
+    row: (title: string) => table.getByRole('button', { name: new RegExp(`^${title}`) }),
+    top: () => scroller.evaluate((element) => element.scrollTop),
+    intro: page.getByText(/^A plugin teaches Lumovi a tool’s kinds/),
+  }
+}
+
+/** Landed on a plugin's row: the page at its top, its search set to its title, its row open. */
+async function landed(page: Page, name: string, title: string) {
+  const plugins = pluginsPage(page)
+  await expect
+    .poll(() => page.evaluate(() => window.location.hash))
+    .toMatch(new RegExp(`/plugins\\?plugin=${name}$`))
+  await expect(heading(page)).toHaveText('Plugins')
+  await expect(plugins.search).toHaveValue(title)
+  await expect(plugins.row(title)).toHaveAttribute('aria-expanded', 'true')
+  await expect(plugins.row(title)).toBeFocused()
+  await expect(page.getByText(/^1 of \d+ shown\./)).toBeVisible()
+  await expect(plugins.intro).toBeInViewport()
+  expect(await plugins.top()).toBe(0)
+}
+
+test('a plugin’s row opens from the address that names it: the page at its top, its search set to it, nothing scrolled', async ({
   page,
 }) => {
   await openCluster(page)
-  const table = page.getByRole('table', { name: 'Plugins' })
+  const plugins = pluginsPage(page)
   const change = page.getByRole('region', { name: 'May change and create' })
   const go = (query: string) =>
     page.evaluate((to) => {
       window.location.hash = `#/cluster/demo/plugins${to}`
     }, query)
-  // Named in the address, a plugin's row is open and in view, with what it asks for.
+  // Named in the address: its title in the search, its row open with what it asks for, the page
+  // at its top.
   await go('?plugin=tekton')
-  await expect(heading(page)).toHaveText('Plugins')
+  await landed(page, 'tekton', 'Tekton')
   await expect(change).toContainText('Creates: PipelineRun, one of its own kinds.')
-  await expect(change).toBeInViewport()
-  await expect(table.getByRole('button', { name: /^Tekton/ })).toHaveAttribute(
-    'aria-expanded',
-    'true',
-  )
-  // Another name, another row: the address is what's followed until a person opens one by hand.
+  // Another name, another row: the search follows the address.
   await go('?plugin=flux')
+  await landed(page, 'flux', 'Flux')
   await expect(change).toContainText('Kustomization, HelmRelease')
-  await table.getByRole('button', { name: /^Tekton/ }).click()
-  await expect(change).toContainText('Creates: PipelineRun')
-  // Then the address names none, so going back to the page doesn't open the old one again.
-  await expect.poll(() => page.evaluate(() => window.location.hash)).toBe('#/cluster/demo/plugins')
-  await table.getByRole('button', { name: /^Tekton/ }).click()
-  await expect(change).toHaveCount(0)
-  // After a row was opened and closed by hand, a link that names another plugin still opens its
-  // row and brings it into view, by the plugin's own line and not only what's under it.
-  await go('?plugin=velero')
-  const velero = table.getByRole('button', { name: /^Velero/ })
-  await expect(velero).toHaveAttribute('aria-expanded', 'true')
-  await expect(velero).toBeInViewport()
-  await expect(change).toBeInViewport()
-  // And again from the top of the page, to one far down it.
-  await page
-    .getByRole('table', { name: 'Plugins' })
-    .getByRole('row')
-    .nth(1)
-    .scrollIntoViewIfNeeded()
-  await go('?plugin=flux')
-  await expect(table.getByRole('button', { name: /^Flux/ })).toHaveAttribute(
-    'aria-expanded',
-    'true',
-  )
-  await go('?plugin=velero')
-  await expect(velero).toHaveAttribute('aria-expanded', 'true')
-  await expect(velero).toBeInViewport()
-  // Closed by hand, the address names none again, and nothing is open.
-  await velero.click()
+  // Cleared: every plugin again, nothing scrolled, the row still open further down.
+  await page.getByRole('button', { name: 'Clear filter' }).click()
+  await expect(plugins.search).toHaveValue('')
+  await expect(page.getByText(/^1 of \d+ shown\./)).toHaveCount(0)
+  await expect(plugins.row('Flux')).toHaveAttribute('aria-expanded', 'true')
+  expect(await plugins.top()).toBe(0)
+  // A filter that would hide it gives way to All.
+  await page.getByRole('button', { name: /^On this cluster/ }).click()
+  await expect(plugins.row('Argo Workflows')).toHaveCount(0)
+  await go('?plugin=argo-workflows')
+  await landed(page, 'argo-workflows', 'Argo Workflows')
+  // Closed by hand, the address names none again; the search stays as it is.
+  await plugins.row('Argo Workflows').click()
   await expect(change).toHaveCount(0)
   await expect.poll(() => page.evaluate(() => window.location.hash)).toBe('#/cluster/demo/plugins')
-  // A name no plugin has, and what isn't a name at all, open nothing: the page as it is.
-  for (const query of [
-    '?plugin=no-such-plugin',
-    '?plugin=Flux%20',
-    '?plugin=..%2Fflux',
-    '?plugin=',
-  ]) {
+  await expect(plugins.search).toHaveValue('Argo Workflows')
+  // A name no plugin has: its name in the search, and nothing matches.
+  await go('?plugin=no-such-plugin')
+  await expect(plugins.search).toHaveValue('no-such-plugin')
+  await expect(page.getByText('Nothing matches')).toBeVisible()
+  // What isn't a name at all names none: the search and the list as they were.
+  await page.getByRole('button', { name: 'Clear filter' }).click()
+  for (const query of ['?plugin=Flux%20', '?plugin=..%2Fflux', '?plugin=']) {
     await go(query)
-    await expect(table.getByRole('row').filter({ hasText: /^Flux/ })).toBeVisible()
+    await expect(plugins.search).toHaveValue('')
+    await expect(plugins.row('Flux')).toBeVisible()
     await expect(change).toHaveCount(0)
   }
+})
+
+test('what a plugin may do opens its row at the Plugins page’s top: from its page’s More, the palette, and Go to Plugins', async ({
+  page,
+}) => {
+  await openCluster(page)
+  // Its page's More.
+  await page.evaluate(() => {
+    window.location.hash = '#/cluster/demo/plugins/argo-cd/overview'
+  })
+  await expect(heading(page)).toHaveText('Overview')
+  await page.locator('header').getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'What Argo CD may do' }).click()
+  await landed(page, 'argo-cd', 'Argo CD')
+  // The palette, on its page.
+  await page.goBack()
+  await expect(heading(page)).toHaveText('Overview')
+  await page.keyboard.press('ControlOrMeta+k')
+  await page.getByRole('combobox').fill('may do')
+  await page.getByRole('option', { name: 'What Argo CD may do' }).click()
+  await landed(page, 'argo-cd', 'Argo CD')
+  // Go to Plugins, from its page on a cluster that doesn't have it.
+  await page.evaluate((context) => {
+    window.location.hash = `#/cluster/${context}/plugins/argo-cd/overview`
+  }, CONTEXTS.sandbox)
+  await expect(page.getByText('Argo CD isn’t in use here.')).toBeVisible()
+  await page.getByRole('button', { name: 'Go to Plugins' }).click()
+  await landed(page, 'argo-cd', 'Argo CD')
 })
