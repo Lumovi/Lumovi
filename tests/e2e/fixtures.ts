@@ -225,6 +225,7 @@ export async function launchApp(
         running = (await app.evaluate(() => process.getActiveResourcesInfo())).join(', ')
       }).catch(() => undefined)
       // The app may already have quit on its own (e.g. a test closed its window).
+      // eslint-disable-next-line no-restricted-syntax -- (Here, after what it covered is collected.)
       const quit = await within('quitting', 15_000, () => app.close().catch(() => undefined))
       if (!quit) {
         console.warn(`The app didn’t quit: it had ${running}. It’s stopped.`)

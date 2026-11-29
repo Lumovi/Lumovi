@@ -174,7 +174,7 @@ test('with refresh tokens used once, the next launch signs in with the one writt
     await openCluster(first.page, CONTEXT)
     await pods(first.page)
     const kept = tokensIn(path).refresh
-    await first.app.close()
+    await first.close()
 
     // The one it had at first was spent: only the one written back still works.
     await expect.poll(() => renewals(issuer).length).toBeGreaterThanOrEqual(1)
@@ -257,7 +257,7 @@ test('kubectl’s lock is waited for, what kubectl renewed meanwhile is never wr
     await expect(toasts(one.page)).toContainText('kubectl (or another program) is writing it')
     expect(readFileSync(held, 'utf8')).toBe(before)
     expect(readFileSync(`${held}.lock`, 'utf8')).toBe('')
-    await one.app.close()
+    await one.close()
 
     // kubectl renews it while Lumovi's renewal is on its way: Lumovi uses kubectl's, and leaves it.
     const renewedFirst = kubeconfigFor(clusters, [ada(issuer)])
@@ -274,7 +274,7 @@ test('kubectl’s lock is waited for, what kubectl renewed meanwhile is never wr
     await pods(two.page)
     expect(tokensIn(renewedFirst)).toEqual(theirs)
     await expect(toasts(two.page)).not.toContainText(NOTE)
-    await two.app.close()
+    await two.close()
 
     // A lock a Lumovi that's gone left behind: taken away, and the tokens written.
     const left = kubeconfigFor(clusters, [ada(issuer)])
@@ -305,7 +305,7 @@ test('what an issuer sends that isn’t a token is never used or written: no lin
       issuer.renewalTamper = tamper
       const asked = () => issuer.requests.filter((at) => at === '/token').length
       const askedBefore = asked()
-      const { app, page } = await launch({ env: { KUBECONFIG: path } })
+      const { page, close } = await launch({ env: { KUBECONFIG: path } })
       await page.getByRole('option', { name: new RegExp(`^${CONTEXT}`) }).click()
       await expect(page.getByRole('heading', { name: 'Couldn’t get credentials' })).toBeVisible()
       await expect(
@@ -321,7 +321,7 @@ test('what an issuer sends that isn’t a token is never used or written: no lin
         'the issuer asked once for this refresh token',
       )
       expect(readFileSync(path, 'utf8')).toBe(before)
-      await app.close()
+      await close()
     }
   } finally {
     await issuer.close()

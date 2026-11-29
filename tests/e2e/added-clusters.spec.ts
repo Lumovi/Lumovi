@@ -114,7 +114,7 @@ test('a pasted kubeconfig is read, checked, kept as Lumovi’s own, edited and r
   clusters,
 }) => {
   const userDataDir = mkdtempSync(join(tmpdir(), 'lumovi-user-'))
-  const { page, app } = await launch({ userDataDir })
+  const { page, app, close } = await launch({ userDataDir })
   expect(await api(page)).toEqual(
     expect.arrayContaining([
       'import',
@@ -276,7 +276,7 @@ test('a pasted kubeconfig is read, checked, kept as Lumovi’s own, edited and r
   expect(
     await page.evaluate((file) => window.lumovi!.kubeconfigFiles!.remove(file), file!),
   ).toMatchObject({ ok: false, error: { message: expect.stringContaining('remove it there') } })
-  await app.close()
+  await close()
 
   // Kept across a restart; then removed, its file with it.
   const again = await launch({ userDataDir })

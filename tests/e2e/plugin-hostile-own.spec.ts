@@ -261,7 +261,7 @@ for (const [policy, why, refused, said] of [
     await first.page.evaluate(() => window.lumovi!.ownCode!.developerMode(true))
     const agreed = await agree(first.page)
     expect(await handed(first.page)).toMatchObject({ ok: true })
-    await first.app.close()
+    await first.close()
     // The person's settings as they were left: Developer mode on, and Toys agreed to.
     const settings = join(userDataDir, 'settings.json')
     const kept = readFileSync(settings, 'utf8')
@@ -303,7 +303,7 @@ for (const [policy, why, refused, said] of [
       outcome: 'cancelled',
       actor: { user: 'lumovi', via: 'server' },
     })
-    await locked.app.close()
+    await locked.close()
 
     // The settings written back as they were, agreement and all, under the same policy: the
     // policy is read before them, and it's let go of again.

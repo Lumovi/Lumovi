@@ -14,6 +14,17 @@ const MEASURED = {
   selector: "CallExpression[callee.property.name='boundingBox']",
   message: 'Measure with placed() (tests/placed.ts): it waits until what it measures is in view.',
 }
+/**
+ * An e2e app quit by its own `app.close()`, refused: its Lumovi's `close()` (tests/e2e/fixtures.ts)
+ * collects what it covered first, which a quit straight away loses, unless the test failed before
+ * it, so what's measured would hang on which tests failed (LMV-419).
+ */
+const APP_CLOSED = {
+  selector:
+    "CallExpression[callee.property.name='close'][callee.object.type='MemberExpression'][callee.object.property.name='app'], CallExpression[callee.property.name='close'][callee.object.name='app']",
+  message:
+    "Close it with its Lumovi's close() (const { close } = await launch(), or instance.close()): it collects what the app covered before quitting it.",
+}
 /** The tests that measured before placed() was there, each by its own waits. */
 const MEASURED_BEFORE = [
   'tests/e2e/app-menu.spec.ts',
@@ -94,15 +105,16 @@ export default tseslint.config(
     files: ['tests/**', 'scripts/**'],
     rules: { 'no-console': 'off' },
   },
-  // A test that waits a fixed time is a race; and one that measures before what it measures is
-  // in view measures it where it opened, on a slow machine.
+  // A test that waits a fixed time is a race; one that measures before what it measures is in
+  // view measures it where it opened, on a slow machine; and an app quit straight away loses
+  // what it covered.
   {
     files: ['tests/**/*.ts'],
     ignores: MEASURED_BEFORE,
-    rules: { 'no-restricted-syntax': ['error', FIXED_WAIT, MEASURED] },
+    rules: { 'no-restricted-syntax': ['error', FIXED_WAIT, MEASURED, APP_CLOSED] },
   },
   {
     files: MEASURED_BEFORE,
-    rules: { 'no-restricted-syntax': ['error', FIXED_WAIT] },
+    rules: { 'no-restricted-syntax': ['error', FIXED_WAIT, APP_CLOSED] },
   },
 )

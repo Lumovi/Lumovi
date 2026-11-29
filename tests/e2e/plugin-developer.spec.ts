@@ -187,7 +187,7 @@ test('the organization’s policy keeps Developer mode off, and lets go of what 
     standing!.asks,
     standing!.code,
   ] as const)
-  await first.app.close()
+  await first.close()
   // Under the policy: locked off, said so, and what was agreed let go of, once.
   const policy = join(mkdtempSync(join(tmpdir(), 'lumovi-policy-')), 'policy.json')
   writeFileSync(policy, JSON.stringify({ pluginDeveloperMode: 'off' }))
@@ -227,7 +227,7 @@ test('the organization’s policy keeps Developer mode off, and lets go of what 
     summary:
       'Let go of what you agreed to run of your own plugins’ code: your organization’s policy turns Developer mode off',
   })
-  await locked.app.close()
+  await locked.close()
   // Allowed again: it waits for the person from the start.
   const again = await launch({ env: { LUMOVI_PLUGINS_DIR: own }, userDataDir })
   await openCluster(again.page)

@@ -37,7 +37,7 @@ async function cantBeUsed(
   cases: [string, string][],
 ) {
   for (const [path, problem] of cases) {
-    const { page, app } = await launch({ env: { LUMOVI_POLICY: path } })
+    const { page, close } = await launch({ env: { LUMOVI_POLICY: path } })
     expect(await page.evaluate(() => window.lumovi!.app.settings())).toMatchObject({
       managed: {
         readOnly: true,
@@ -46,7 +46,7 @@ async function cantBeUsed(
         problem: expect.stringContaining(problem),
       },
     })
-    await app.close()
+    await close()
   }
 }
 

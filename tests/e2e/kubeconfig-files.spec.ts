@@ -103,7 +103,7 @@ test('kubeconfig files chosen in Lumovi replace KUBECONFIG’s or add to them, l
   expect(
     await first.app.evaluate(() => (globalThis as unknown as { shown: string[] }).shown),
   ).toEqual([alpha])
-  await first.app.close()
+  await first.close()
 
   // Kept across a restart.
   const again = await launch({ userDataDir })
@@ -163,7 +163,7 @@ test('files added after KUBECONFIG’s go with whatever it is next; KUBECONFIG�
       ],
     },
   })
-  await first.app.close()
+  await first.close()
 
   // KUBECONFIG is something else next time: that, then the one added.
   const next = await launch({ env: { KUBECONFIG: gamma! }, userDataDir })
@@ -202,7 +202,7 @@ test('an organization’s policy keeps Lumovi to KUBECONFIG’s kubeconfig, and 
   expect(
     await locked.page.evaluate(() => window.lumovi!.kubeconfigFiles!.useDefault()),
   ).toMatchObject({ ok: false })
-  await locked.app.close()
+  await locked.close()
   expect(JSON.parse(readFileSync(join(userDataDir, 'settings.json'), 'utf8'))).toMatchObject({
     kubeconfigFiles: [alpha],
   })
@@ -212,7 +212,7 @@ test('an organization’s policy keeps Lumovi to KUBECONFIG’s kubeconfig, and 
   const broken = await launch({ env: { LUMOVI_POLICY: policy }, userDataDir })
   expect((await files(broken.page)).locked).toContain('can’t be used')
   expect(await contexts(broken.page)).not.toContain('alpha')
-  await broken.app.close()
+  await broken.close()
 
   // The policy gone: what was chosen is read again.
   const free = await launch({ userDataDir })

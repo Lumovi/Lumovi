@@ -161,7 +161,7 @@ test('the choice is kept with the person’s settings, and a name that isn’t a
       name,
     ).rejects.toThrow()
   }
-  await first.app.close()
+  await first.close()
   const again = await launch({ env, userDataDir })
   await openCluster(again.page)
   expect(await handOver(again.page)).toBe('turned-off')
@@ -209,7 +209,7 @@ test('the organization’s policy: only the plugins it names, only Lumovi’s ow
     PLAIN.replaceAll('plain', 'mine').replaceAll('Plain', 'Mine'),
   )
   const listed = async (policy: unknown) => {
-    const { page, app } = await launch({
+    const { page, close } = await launch({
       env: {
         LUMOVI_TEST_INCLUDED_PLUGINS_DIR: folder,
         LUMOVI_PLUGINS_DIR: own,
@@ -224,7 +224,7 @@ test('the organization’s policy: only the plugins it names, only Lumovi’s ow
     const code = await handOver(page)
     // (Where it names the plugins allowed, the page says the others aren't shown, naming none.)
     const allowedOnly = await page.locator('[data-plugins-allowed-only]').allInnerTexts()
-    await app.close()
+    await close()
     // (Each row's name, without the version beside it.)
     return { names: names.map((text) => text.replace(/\d[\d.]*$/, '').trim()), code, allowedOnly }
   }

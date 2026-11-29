@@ -274,7 +274,7 @@ test('a cluster’s settings: its name, color, group, labels and namespace, prod
   await page.getByRole('button', { name: '1 hidden' }).click()
   await expect(clusterOption(page, 'sandbox')).toHaveClass(/opacity-55/)
   await expect(page.getByRole('button', { name: 'Showing 1 hidden' })).toBeVisible()
-  await first.app.close()
+  await first.close()
 
   // Kept across a restart, and its name where the cluster shows.
   page = (await launch({ userDataDir })).page

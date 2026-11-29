@@ -301,7 +301,7 @@ test('the organization’s policy turns it off, or allows only Lumovi’s own: n
   downloads,
 }) => {
   for (const policy of [{ pluginStore: 'off' }, { plugins: 'bundled' }]) {
-    const { page, app } = await launch({ env: { LUMOVI_POLICY: policyFile(policy) } })
+    const { page, close } = await launch({ env: { LUMOVI_POLICY: policyFile(policy) } })
     await openCluster(page)
     await go(page, pluginsPage)
     await expect(table(page)).toBeVisible()
@@ -311,6 +311,6 @@ test('the organization’s policy turns it off, or allows only Lumovi’s own: n
     await expect(checkNow(page)).toHaveCount(0)
     await expect(filter(page, /^Updates/)).toHaveCount(0)
     expect(asked(downloads.requests)).toEqual([])
-    await app.close()
+    await close()
   }
 })

@@ -285,7 +285,7 @@ console.log(JSON.stringify({ apiVersion: 'client.authentication.k8s.io/v1', kind
   // Back as it was agreed to: allowed again.
   writeKubeconfig(folder, runs([plugin]), 'plugged.yaml')
   await expect.poll(async () => (await version(first.page, 'plugged')).ok, SOON).toBe(true)
-  await first.app.close()
+  await first.close()
 
   // A restart: what was allowed is known again.
   const again = await launch({ userDataDir })
@@ -295,7 +295,7 @@ console.log(JSON.stringify({ apiVersion: 'client.authentication.k8s.io/v1', kind
   expect(settings.kubeconfigConsents).toBeDefined()
   // (Only digests: neither the program nor its arguments.)
   expect(JSON.stringify(settings.kubeconfigConsents)).not.toContain('credential')
-  await again.app.close()
+  await again.close()
   const elsewhere = mkdtempSync(join(tmpdir(), 'lumovi-user-'))
   writeFileSync(join(elsewhere, 'settings.json'), JSON.stringify(settings))
   const moved = await launch({ userDataDir: elsewhere })
@@ -304,7 +304,7 @@ console.log(JSON.stringify({ apiVersion: 'client.authentication.k8s.io/v1', kind
     error: { code: 'consent' },
   })
   // A key that isn't one (the wrong size): a new one, and asked again; never taken as agreed.
-  await moved.app.close()
+  await moved.close()
   writeFileSync(join(userDataDir, 'consent.key'), 'short')
   const rekeyed = await launch({ userDataDir })
   expect(await version(rekeyed.page, 'plugged')).toMatchObject({
@@ -315,7 +315,7 @@ console.log(JSON.stringify({ apiVersion: 'client.authentication.k8s.io/v1', kind
   // Nor one that's a link, though what it points at would pass: replaced by a key of its own.
   // (Links need more than a person's rights on Windows.)
   if (process.platform !== 'win32') {
-    await rekeyed.app.close()
+    await rekeyed.close()
     const elsewhereKey = join(mkdtempSync(join(tmpdir(), 'lumovi-key-')), 'consent.key')
     writeFileSync(elsewhereKey, readFileSync(join(userDataDir, 'consent.key')), { mode: 0o600 })
     rmSync(join(userDataDir, 'consent.key'))
@@ -323,7 +323,7 @@ console.log(JSON.stringify({ apiVersion: 'client.authentication.k8s.io/v1', kind
     const linked = await launch({ userDataDir })
     await expect.poll(() => lstatSync(join(userDataDir, 'consent.key')).isFile()).toBe(true)
     // Nor a pipe: it doesn't hold Lumovi's start, waiting for what's never written.
-    await linked.app.close()
+    await linked.close()
     rmSync(join(userDataDir, 'consent.key'))
     execFileSync('mkfifo', [join(userDataDir, 'consent.key')])
     await launch({ userDataDir })

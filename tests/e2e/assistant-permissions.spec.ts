@@ -910,14 +910,14 @@ test('Kept with the app’s settings, and what each context’s changes were, as
   const first = await launch()
   await permit(first.page, [rule('Shop', { logs: 'off' }, { namespaces: ['shop'] })])
   const settings = join(first.userDataDir, 'settings.json')
-  await first.app.close()
+  await first.close()
 
   // Kept: the same rules when Lumovi opens again.
   const again = await launch({ userDataDir: first.userDataDir })
   expect(await rulesNow(again.page)).toEqual([
     rule('Shop', { logs: 'off' }, { namespaces: ['shop'] }),
   ])
-  await again.app.close()
+  await again.close()
 
   // Before rules: what each context's changes were, a rule each (asking needs none).
   writeFileSync(
@@ -942,7 +942,7 @@ test('Kept with the app’s settings, and what each context’s changes were, as
       rule('context-3', { changes: 'never' }, { clusters: ['p*'] }),
     ].map((r, i) => ({ ...r, name: ['demo', 'sandbox', 'p*'][i]! })),
   )
-  await migrated.app.close()
+  await migrated.close()
 
   // Edited into something that doesn't make sense: nothing at all, until set again.
   mkdirSync(first.userDataDir, { recursive: true })
@@ -958,7 +958,7 @@ test('Kept with the app’s settings, and what each context’s changes were, as
   expect(await reset.page.evaluate(() => window.lumovi!.aiPermissions!.get())).toEqual(unreadable)
   // Other settings kept meanwhile leave them as they were, and the page says why.
   await reset.page.evaluate(() => window.lumovi!.app.setTheme('dark'))
-  await reset.app.close()
+  await reset.close()
   const still = await launch({ userDataDir: first.userDataDir })
   expect(await still.page.evaluate(() => window.lumovi!.aiPermissions!.get())).toEqual(unreadable)
   await openPermissions(still.page)
