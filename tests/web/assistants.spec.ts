@@ -189,6 +189,8 @@ test('changes wait for the person’s answer, on their own pages only', async ({
   browser,
   serve,
 }) => {
+  // (A person’s pages in two places, each change waited on: up to 52 s on CI's Linux, against the 60 s a test has.)
+  test.slow()
   await fakeNotifications(context, 'granted')
   const served = await serve({ env: { LUMOVI_APPROVAL_SLICE_MS: '1500' } })
   await signIn(page, `${served.url}cluster/demo`, PEOPLE.alice.token)

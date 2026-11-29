@@ -323,6 +323,8 @@ test('with nothing open a note is at the bottom, above the pill; when a sheet op
   browser,
   serve,
 }) => {
+  // (A phone and a desk, with an approval’s slices: up to 56 s on CI's Linux, against the 60 s a test has.)
+  test.slow()
   const served = await serve({ env: { LUMOVI_APPROVAL_SLICE_MS: '1500' } })
   const client = await onAPhone(page, served, 'cluster/demo/pods')
   const desk = await atADesk(browser, served)
@@ -486,6 +488,8 @@ test('in a sheet that isn’t an assistant’s change the line says so: another 
   serve,
   clusters,
 }) => {
+  // (Four servers, a phone and a desk on each: up to 57 s on CI's macOS, against the 60 s a test has.)
+  test.slow()
   const cart = clusters.demo.object('Deployment', 'shop', DEMO.deployments.cart)!
   clusters.demo.upsert({
     ...cart,

@@ -107,6 +107,8 @@ const seen = (page: Page) =>
 test('a button whose change was applied is busy at once, and stays so until the plugin draws it busy itself; cancelled, nothing is held', async ({
   launch,
 }) => {
+  // (Up to 53 s on CI's Windows, against the 60 s a test has.)
+  test.slow()
   const folder = mkdtempSync(join(tmpdir(), 'lumovi-included-'))
   writeFileSync(join(folder, 'polisher.yaml'), FILE)
   writeFileSync(join(folder, 'polisher.js'), CODE)

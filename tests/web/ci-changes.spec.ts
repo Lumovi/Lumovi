@@ -23,6 +23,7 @@ import {
   touchesSecurity,
 } from '../../scripts/ci-changes.ts'
 import { added, MOST_NEW, namesOf, share } from '../../scripts/new-tests.ts'
+import { timesIn, withoutATime } from '../../scripts/e2e-durations.ts'
 import { EVERYTHING, gate, missing } from '../../scripts/release-gate.ts'
 import { redOf, sentence, told, warningOf, type Gh } from '../../scripts/main-is-green.ts'
 import {
@@ -1116,4 +1117,50 @@ test('main red opens an issue, or says so on the open one; green closes it; flak
   expect(workflow).toContain(
     'FULL: ${{ needs.changes.outputs.full }}\n        run: node scripts/main-red.ts',
   )
+})
+
+test('the durations refresh reads each test’s time and what was skipped, and says which tests have neither', () => {
+  // As gh hands a job's log over: the job, its step, GitHub's time, then Playwright's line.
+  const at = (line: string) =>
+    `E2E (ubuntu-latest, 8/16)\tUNKNOWN STEP\t2026-11-29T04:39:27.8185015Z ${line}`
+  const log = [
+    '  ✓  1 [web] › tests/web/a.spec.ts:10:1 › a quick one (2.3s)',
+    '  ✘  2 [desktop] › tests\\e2e\\b.spec.ts:5:1 › one that fails › first (1.1m)',
+    '  ✓  3 [desktop] › tests\\e2e\\b.spec.ts:5:1 › one that fails › first (retry #1) (40.2s)',
+    '  -  4 [web] › tests/web/c.spec.ts:7:3 › in Firefox › CI’s Browsers job runs it',
+    '  -  5 [desktop] › tests/e2e/d.spec.ts:1:1 › a packaged app’s (0ms)',
+  ]
+    .map(at)
+    .join('\n')
+  const { took, skipped } = timesIn(log)
+  // Its first try's time, whatever came of it; a path's separator as `/`.
+  expect(took).toEqual({
+    '[web] › tests/web/a.spec.ts › a quick one': 2.3,
+    '[desktop] › tests/e2e/b.spec.ts › one that fails › first': 66,
+  })
+  expect(skipped).toEqual([
+    '[web] › tests/web/c.spec.ts › in Firefox › CI’s Browsers job runs it',
+    '[desktop] › tests/e2e/d.spec.ts › a packaged app’s',
+  ])
+  const listedNow = [
+    '[web] › tests/web/a.spec.ts › a quick one',
+    '[web] › tests/web/c.spec.ts › in Firefox › CI’s Browsers job runs it',
+    '[desktop] › tests/e2e/d.spec.ts › a packaged app’s',
+    '[desktop] › tests/e2e/e.spec.ts › one renamed since the run',
+  ]
+  // A test with a time on one system has one; skipped on every system, none is needed. Skipped
+  // on one system only, it has none, and is said.
+  expect(
+    withoutATime(
+      listedNow,
+      { linux: took, win32: {} },
+      {
+        linux: skipped,
+        win32: ['[web] › tests/web/c.spec.ts › in Firefox › CI’s Browsers job runs it'],
+      },
+    ),
+  ).toEqual([
+    '[desktop] › tests/e2e/d.spec.ts › a packaged app’s',
+    '[desktop] › tests/e2e/e.spec.ts › one renamed since the run',
+  ])
 })

@@ -714,6 +714,8 @@ test('of two changes waiting, a double tap approves one; a long name is cut, nev
   serve,
   clusters,
 }) => {
+  // (Up to 52 s on CI's Linux, against the 60 s a test has.)
+  test.slow()
   // (A name may be 253 characters; this one is 103.)
   const long =
     'checkout-payments-reconciliation-worker-with-ledger-export-and-settlement-retries-eu-west-1-blue-canary'

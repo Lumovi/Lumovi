@@ -295,10 +295,11 @@ jobs:
       # Windows and macOS, where it asks, their smoke sets.
       matrix: ${{ fromJSON(needs.changes.outputs.e2e) }}
     runs-on: ${{ matrix.os }}
-    # On a run of everything (a release's pull request, the nightly), macOS's four shards take 46–56
-    # minutes and Windows's up to 42: room for a slow runner and a few failing tests' retries, so
-    # that a timeout doesn't hide which failed. More macOS shards wouldn't end it sooner: the
-    # account runs five macOS jobs at once, and a run of everything already has five.
+    # On a run of everything (a release's pull request, the nightly), macOS's four shards take
+    # 46–56 minutes and Windows's up to 42 (Linux's sixteen, up to 14, have the same 60): room for a
+    # slow runner and a few failing tests' retries, so that a timeout doesn't hide which failed.
+    # More macOS shards wouldn't end it sooner: the account runs five macOS jobs at once, and a run
+    # of everything already has five.
     timeout-minutes: ${{ matrix.os == 'macos-latest' && 90 || 60 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

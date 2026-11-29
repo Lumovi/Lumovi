@@ -179,6 +179,8 @@ test('a session ends: it expires, or its person signs out in another tab', async
   context,
   serve,
 }) => {
+  // (The server started twice, and a session left to expire: up to 54 s on CI's macOS, against the 60 s a test has.)
+  test.slow()
   // About three seconds.
   const served = await serve({ env: { LUMOVI_SESSION_HOURS: '0.0008' } })
   await signIn(page, served.url, PEOPLE.bob.token)

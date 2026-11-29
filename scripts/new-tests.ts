@@ -76,7 +76,7 @@ export function added(now: string[], before: string[]): string[] {
 }
 
 /** The tests of the checkout at `dir`, listed by its own Playwright. */
-function listed(dir: string): string[] {
+export function listed(dir: string): string[] {
   const out = mkdtempSync(join(tmpdir(), 'lumovi-new-tests-'))
   try {
     execFileSync(

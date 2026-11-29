@@ -66,6 +66,8 @@ test('off on the server: no plugin’s code runs for anyone, and no browser is c
   serve,
   page,
 }) => {
+  // (The server stopped and started again: up to 53 s on CI's Linux, against the 60 s a test has.)
+  test.slow()
   for (const [value, refused, line] of [
     ['off', 'off-on-server', 'This server doesn’t run plugins’ code.'],
     ['argo-cd,cert-manager', 'off-on-server-for-it', 'This server doesn’t run this plugin’s code.'],

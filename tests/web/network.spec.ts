@@ -72,6 +72,8 @@ test('its own connections go through the proxy the environment says, but what NO
   serve,
   clusters,
 }) => {
+  // (Five servers, one after another: up to 56 s on CI's macOS, against the 60 s a test has.)
+  test.slow()
   const proxy = await startMockProxy()
   const hook = await receiver()
   // The cluster by a name only the proxy knows; its certificate is checked for the one it has.

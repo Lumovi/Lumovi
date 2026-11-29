@@ -207,6 +207,8 @@ test('admins set who may do what, read it back, and save it together', async ({
   serve,
   clusters,
 }) => {
+  // (Every setting set, read back and saved through the server: up to 52 s on CI's Windows, against the 60 s a test has.)
+  test.slow()
   const data = mkdtempSync(join(tmpdir(), 'lumovi-access-'))
   const served = await serve({
     env: {
@@ -721,6 +723,8 @@ test('grants and limits decide what someone may do, where; the server holds to i
   serve,
   clusters,
 }) => {
+  // (Every grant and limit tried against the server: up to 72 s on CI's Linux, against the 60 s a test has.)
+  test.slow()
   const served = await serve({
     env: {
       LUMOVI_AUTH: 'proxy',
@@ -1589,6 +1593,8 @@ test('who signed in is remembered as the server starts again, the most lately se
   browser,
   serve,
 }) => {
+  // (The server started twice: up to 60 s on CI's Linux, against the 60 s a test has.)
+  test.slow()
   const data = mkdtempSync(join(tmpdir(), 'lumovi-access-'))
   const env = {
     LUMOVI_ADMINS: 'user:alice@example.com',

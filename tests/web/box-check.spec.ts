@@ -568,6 +568,8 @@ test('one shape passed on and not another is no check either, and the log says w
   serve,
   browser,
 }) => {
+  // (A box checked behind each kind of gateway: up to 60 s on CI's Linux, against the 60 s a test has.)
+  test.slow()
   // A box that holds, each time: what's in front of the server is all that differs.
   for (const [cuts, how, unreached] of [
     [SOCKETS, 'as a WebSocket', ['socket']],

@@ -172,6 +172,8 @@ test('each person’s rules are theirs, on every page of theirs, and kept in a f
   browser,
   serve,
 }) => {
+  // (The server started twice, with two people’s pages: up to 54 s on CI's Windows, against the 60 s a test has.)
+  test.slow()
   const dir = mkdtempSync(join(tmpdir(), 'lumovi-data-'))
   const env = { LUMOVI_DATA_DIR: dir }
   const served = await serve({ env })

@@ -852,6 +852,8 @@ test('a custom resource that owns its pods and what selects them has a map, from
 })
 
 test('whatever leads round in circles, every row has a card and every line is drawn', () => {
+  // (Four thousand graphs laid out, one after another: up to 102 s on CI's Windows, against the 60 s a test has.)
+  test.slow()
   // Graphs of a few nodes with lines every which way, the same ones each run.
   let seed = 207
   const random = (below: number) => {

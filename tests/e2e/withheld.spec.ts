@@ -429,6 +429,8 @@ test('neither the plugin kept out, by its person or by a policy, nor another fil
   launch,
   clusters,
 }) => {
+  // (Lumovi started four times, once for each policy: up to 41 s on CI's Linux, and past the 60 s a test has in a busy shard.)
+  test.slow()
   scanned(clusters.demo)
   const policy = (said: object) => {
     const path = join(mkdtempSync(join(tmpdir(), 'lumovi-policy-')), 'policy.json')
