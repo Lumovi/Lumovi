@@ -3,7 +3,7 @@
  * names, in its folder's holds.json, a file that lets it go on. Shared by the launch fixture,
  * which lets go of every hold a test left as it ends, and the stand-in's own test.
  */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 /** Lets every helm held in `dir` (its holds.json) go on, as the test that held it would have. */
@@ -14,7 +14,6 @@ export function letGoOfHolds(dir: string): void {
   } catch {
     return
   }
-  for (const released of Object.values(holds)) {
-    if (!existsSync(released)) writeFileSync(released, '')
-  }
+  // (Made if it isn't there, and left as it is if it is: appended to, with nothing.)
+  for (const released of Object.values(holds)) writeFileSync(released, '', { flag: 'a' })
 }
