@@ -85,7 +85,15 @@ import { PLUGINS_REPOSITORY, PLUGINS_SIGNER } from './plugins-release'
 import BUILT_WITH from 'virtual:lumovi-plugins/release'
 import SHIPPED from 'virtual:lumovi-plugins'
 import { WarningNotices } from './warning-notices'
-import { asMainWindow, cascaded, createMainWindow, rendererUrl, windowState } from './window'
+import {
+  asMainWindow,
+  builtWorkers,
+  cascaded,
+  createMainWindow,
+  rendererUrl,
+  windowState,
+} from './window'
+import { ownWorkersOf } from './box-requests'
 import { Windows, withoutShell } from './windows'
 
 // Started by an assistant that talks to Lumovi over stdio (Claude Desktop): no window, nor the
@@ -150,7 +158,8 @@ if (stdio) {
     serveBoxes(url)
     // (On the session the window's page is in. Lumovi's own requests elsewhere don't pass it:
     // the updater has a session of its own, and the clusters are reached from Node.)
-    filterRequests(session.defaultSession)
+    // (And the page's own workers' scripts, which Electron asks for with no frame.)
+    filterRequests(session.defaultSession, ownWorkersOf(url, builtWorkers(), app.isPackaged))
     // What a kubeconfig's credentials do here, agreed to by the person: known again after a restart.
     useConsentKey(app.getPath('userData'))
     // The kubeconfig files chosen in Lumovi, or else KUBECONFIG's, or ~/.kube/config; then those

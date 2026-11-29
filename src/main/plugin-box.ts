@@ -4,7 +4,8 @@
  * process of their own. And what only the desktop has, each a wall behind the box's policy:
  *
  * - whatever a plugin's frame, or a worker of it, asks the network for is cancelled, by whose
- *   request it is, and so is a request that can't be tied to a frame at all;
+ *   request it is, and so is a request that can't be tied to a frame at all, but for the page's
+ *   own workers' scripts, each a file the build wrote for them, exactly (box-requests.ts);
  * - a frame's navigation anywhere but to a box's own document is cancelled;
  * - nothing in the window reaches the network by WebRTC's own UDP;
  * - no page of the app looks a name up ahead of a request, which a link on a page may ask for
@@ -16,7 +17,7 @@
  * plugin's code ever runs on a box's page, only in its worker.
  */
 import { cpus } from 'node:os'
-import { app, protocol, type BrowserWindow, type Session, type WebFrameMain } from 'electron'
+import { app, protocol, type BrowserWindow, type Session } from 'electron'
 import {
   BOX_LIMITS,
   BOX_SCHEME,
@@ -29,6 +30,7 @@ import {
   type BoxPlace,
 } from '@shared/plugin-box'
 import { BOX_SCRIPT_SOURCE } from '@backend/plugin-box-script'
+import { letThrough, type OwnWorkers } from './box-requests'
 
 /**
  * Before the app is ready: the protocol is a standard one (it has hosts, so each plugin is a
@@ -75,44 +77,10 @@ export function serveBoxes(pageUrl: string): void {
   )
 }
 
-/** The plugin whose box a frame is, or is inside of. */
-function pluginOf(frame: WebFrameMain | null | undefined): string | undefined {
-  for (let at = frame; at; at = at.parent) {
-    const box = boxOf(at.url)
-    if (box) return box.plugin
-    if (at.url.startsWith(`${BOX_SCHEME}:`)) return ''
-  }
-  return undefined
-}
-
-/**
- * Whether a request is let through. A plugin's frame and its workers get their box's own
- * document and nothing else; a request whose frame can't be told (it's gone, or there never
- * was one) is cancelled unless it's a window's own page arriving.
- */
-export function letThrough(details: {
-  url: string
-  resourceType: string
-  frame?: WebFrameMain | null
-}): boolean {
-  let plugin: string | undefined
-  try {
-    // (A frame that's gone, or whose process is, throws when it's asked anything.)
-    const frame = details.frame
-    if (!frame) return details.resourceType === 'mainFrame'
-    plugin = pluginOf(frame)
-  } catch {
-    return details.resourceType === 'mainFrame'
-  }
-  if (plugin === undefined) return true
-  const asked = boxOf(details.url)
-  return asked !== undefined && asked.plugin === plugin
-}
-
-/** The filter, for a session's every request. */
-export function filterRequests(session: Session): void {
+/** The filter, for a session's every request (box-requests.ts), with the page's own workers. */
+export function filterRequests(session: Session, own: OwnWorkers): void {
   session.webRequest.onBeforeRequest((details, respond) => {
-    respond({ cancel: !letThrough(details) })
+    respond({ cancel: !letThrough(details, own) })
   })
 }
 

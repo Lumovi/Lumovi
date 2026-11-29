@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, nativeTheme, screen, type Rectangle } from 'electron'
@@ -21,6 +22,21 @@ export function rendererUrl(): string {
     (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) ||
     pathToFileURL(join(import.meta.dirname, '../renderer/index.html')).href
   )
+}
+
+/**
+ * The files the build wrote for the page's workers (its renderer's workers.json), by their
+ * names beside the page: none where there's no list, so no worker's script is let through.
+ */
+export function builtWorkers(): string[] {
+  try {
+    const names: unknown = JSON.parse(
+      readFileSync(join(import.meta.dirname, '../renderer/workers.json'), 'utf8'),
+    )
+    return Array.isArray(names) ? names.filter((name) => typeof name === 'string') : []
+  } catch {
+    return []
+  }
 }
 
 function chrome() {

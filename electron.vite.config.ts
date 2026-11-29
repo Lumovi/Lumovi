@@ -22,6 +22,29 @@ const devContentSecurityPolicy: Plugin = {
       .replace("script-src 'self'", "script-src 'self' 'unsafe-inline'")
       .replace("connect-src 'self'", "connect-src 'self' ws: wss:"),
 }
+/**
+ * The page's workers' files, as their builds write them (and any chunk one of them shares): the
+ * renderer's workers.json lists them, the one place the desktop's request filter lets a script
+ * with no frame come from (src/main/box-requests.ts).
+ */
+const workerFiles = new Set<string>()
+const workerFilesWritten: Plugin = {
+  name: 'lumovi:worker-files',
+  generateBundle(_options, bundle) {
+    for (const file of Object.values(bundle)) workerFiles.add(file.fileName)
+  },
+}
+const workersList: Plugin = {
+  name: 'lumovi:workers-list',
+  apply: 'build',
+  generateBundle() {
+    this.emitFile({
+      type: 'asset',
+      fileName: 'workers.json',
+      source: `${JSON.stringify([...workerFiles].sort(), null, 2)}\n`,
+    })
+  },
+}
 const alias = { '@shared': resolve('src/shared'), '@backend': resolve('src/backend') }
 
 export default defineConfig({
@@ -62,11 +85,12 @@ export default defineConfig({
       licenses(),
       // (The plugins' files, and never their code: the backend hands a page that.)
       lumoviPlugins(),
+      workersList,
     ],
     // A page's workers are bundled as modules, and counted in coverage builds as the page is.
     worker: {
       format: 'es',
-      plugins: () => coverage('worker', withCoverage),
+      plugins: () => [...coverage('worker', withCoverage), workerFilesWritten],
     },
     build: {
       minify: true,

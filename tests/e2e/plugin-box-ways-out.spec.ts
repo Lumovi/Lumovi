@@ -613,6 +613,17 @@ const EVERY_WAY_IN_A_WORKER = ALL.filter((way) => !way.needsDom && way.group !==
   (way) => way.id,
 )
 
+/** Whether this Electron's request filter is handed a worker's own script, and holds it. */
+const FILTER_SEES_WORKER_SCRIPTS = (() => {
+  const { version } = JSON.parse(
+    readFileSync(resolve('node_modules/electron/package.json'), 'utf8'),
+  ) as { version: string }
+  const [major = 0, minor = 0, patch = 0] = version.split('.').map(Number)
+  const from = (m: number, n: number, p: number) =>
+    major > m || (major === m && (minor > n || (minor === n && patch >= p)))
+  return major === 44 ? from(44, 11, 5) : from(45, 4, 1)
+})()
+
 // The workers a plugin's worker can make of its own, every kind, each trying every way.
 for (const walls of [
   'as it ships',
@@ -620,11 +631,14 @@ for (const walls of [
   'without the request filter',
 ] as const) {
   for (const kind of CHILD_KINDS) {
-    // The policy allows a worker from text, and no other (`worker-src blob:`). And Chromium makes
-    // no module from text there, policy or not: its page's origin is no one's.
+    // The policy allows a worker from text, and no other (`worker-src blob:`); and Chromium makes
+    // no module from text there, policy or not: its page's origin is no one's. One from a data
+    // address is made with the policy off, unless the filter is handed its script, and holds it.
     const made =
-      kind !== 'a module from text' &&
-      (walls === 'without the box’s policy' || !kind.endsWith('a data address'))
+      kind === 'from text' ||
+      (kind.endsWith('a data address') &&
+        walls === 'without the box’s policy' &&
+        !FILTER_SEES_WORKER_SCRIPTS)
     test(`a worker that one with nothing taken away makes ${kind}, ${walls}: ${made ? 'every way, and nothing gets out of it' : 'isn’t made'}`, async ({
       lumovi: { page, app },
     }) => {

@@ -85,8 +85,8 @@ postMessage('ready')`
 /**
  * The kinds of worker a plugin's worker can make of its own: a script or a module, from text or
  * from a data address. The box's policy allows those from text (`worker-src blob:`); without it,
- * all four are made, and the request filter alone has to hold whatever they try. (Shared and
- * service workers a worker can't make: `shared-worker-blob` and `service-worker` say so.)
+ * the request filter alone has to hold whatever those that are made try. (Shared and service
+ * workers a worker can't make: `shared-worker-blob` and `service-worker` say so.)
  */
 export const CHILD_KINDS = [
   'from text',
