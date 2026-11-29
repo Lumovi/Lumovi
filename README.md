@@ -96,8 +96,8 @@ suits you:
   once. Every change checks your permissions first, shows the equivalent `kubectl` command,
   and can be undone from its notification where that makes sense. Clusters can be made
   read-only.
-- **AI assistants, with you in charge.** Lumovi is an MCP server, so any AI agent can work
-  through it: Claude Code, Codex, Cursor, VS Code, Claude Desktop and the rest look at your
+- **AI assistants, with you in charge.** Lumovi has a built-in MCP server, so any AI agent can
+  work through it: Claude Code, Codex, Cursor, VS Code, Claude Desktop and the rest look at your
   clusters and change them with your own permissions. Their changes ask you first unless you
   let them go ahead, and what they may see, change and read (Secrets, env values, logs) is
   yours to set, everywhere or cluster by cluster and namespace by namespace. On a team's
@@ -234,8 +234,8 @@ and the [Changelog](CHANGELOG.md).
 
 - **Your permissions, nothing more.** Lumovi asks the cluster what you may do before
   offering it. In a cluster, everyone signs in and works with their own RBAC, the browser
-  keeps nothing but a session cookie, and Lumovi never acts as Kubernetes' own users or
-  groups.
+  never holds a token (its only credential is a session cookie), and Lumovi never acts as
+  Kubernetes' own users or groups.
 - **No telemetry, no accounts.** The desktop app connects only to your clusters (and through
   them to Prometheus), to the chart repositories and registries you install or upgrade from,
   to [Artifact Hub](https://artifacthub.io) when you search it for charts, to
@@ -266,15 +266,6 @@ and the [Changelog](CHANGELOG.md).
   `kubectl` nor [Helm](https://helm.sh) is needed: Lumovi ships with the helm it runs.
 - **In a cluster:** Helm 3.8 or later to install the chart, on `linux/amd64` or
   `linux/arm64` nodes. The image includes everything else.
-
-## Lumovi and other tools
-
-Lens, Freelens, Headlamp, k9s and the Kubernetes Dashboard do much of what Lumovi does. Three
-things, taken together, are what we found in none of them: an audit log of what's done through
-it, team rules on top of RBAC in an open-source tool, and an MCP server AI agents change things
-through, with your approval.
-[Lumovi and other Kubernetes tools](https://docs.lumovi.dev/reference/compare) compares them,
-with sources, and says when another is the better pick.
 
 ## Questions and support
 
