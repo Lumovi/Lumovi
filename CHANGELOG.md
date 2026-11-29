@@ -10,11 +10,12 @@ Entries wait in [`changelog.d/`](changelog.d), a file each, until a release gath
 
 ## [1.24.2] - 2026-11-29
 
-1.24.2 has two security fixes, under Security below. More reviews of a change hide Secrets'
-values, and it fixes quitting while a Helm install or upgrade is still being checked, where What a
-plugin may do opens the Plugins page, and the Assistants page's words. It's built with
-Lumovi-plugins 1.7.0, as 1.24.1 was (bundle digest
-`sha256:95a50b6cb434269bc38c11c42d0db1e710d3cb40acff9a70130b0b917880ed55`).
+1.24.2 has two security fixes, under Security below: a Secret written in some uncommon ways could
+show its values where Lumovi masks them, and an approval of an assistant's change to only a Secret's
+values showed no changed line. More reviews of a change hide Secrets' values, and it fixes quitting
+while a Helm install or upgrade is still being checked, where What a plugin may do opens the Plugins
+page, and the Assistants page's words. It's built with Lumovi-plugins 1.7.0, as 1.24.1 was (bundle
+digest `sha256:95a50b6cb434269bc38c11c42d0db1e710d3cb40acff9a70130b0b917880ed55`).
 
 ### Changed
 
@@ -36,12 +37,37 @@ Lumovi-plugins 1.7.0, as 1.24.1 was (bundle digest
 
 ### Security
 
-- **Secrets' values are masked in more shapes of manifest.** Wherever Lumovi masks a manifest's
-  Secrets (a Helm release's Manifest tab and History, a rollback's, install's or upgrade's review),
-  it reads each document as Helm and Kubernetes do, and a document it can't read plainly is hidden
-  whole, saying so, until Reveal values.
-- **An approval of an assistant's change to a Secret shows a changed value**: a value the change
-  changes is a changed line, with neither value.
+- **A Secret's values could show where Lumovi masks them.** A Helm release's Manifest tab, the
+  manifests its History compares and a rollback's changes have shown each Secret's values masked
+  until Reveal values since 1.23.0, and an install's or upgrade's review has since 1.24.0. Lumovi
+  didn't always read a manifest as Helm and Kubernetes do, so a Secret written in some uncommon ways
+  showed some or all of its values. Only people whose access already shows Secrets' values saw these
+  manifests: where your access shows only a Secret's keys, or hides them, the server sends no
+  manifests. The values were shown on screen, and sent nowhere else. Lumovi now splits a manifest
+  and reads each document as Helm and Kubernetes do, and checks that every line a Secret's value is
+  written on is masked. Where they'd split it differently, or a document can't be read plainly, it's
+  hidden whole, with at most the lines that name it left, and a comment saying so, until Reveal
+  values. What showed:
+  - Read as a Secret only by Kubernetes (1.23.0 to 1.24.1): a Secret whose kind came from a YAML
+    merge key (`<<:`) or a tag; a template saved as UTF-16; a line ended by a character Kubernetes
+    reads as a line's end and Lumovi didn't; or an item of a `SecretList`, or of a list of kind
+    `Secret`, that gives no kind of its own.
+  - Value lines that looked like names (1.23.0 to 1.24.1): where Lumovi masked a Secret's document
+    whole, it kept lines that looked like its kind, its apiVersion or its name, even where they were
+    lines of a value written across several lines.
+  - Where one document ends and the next begins (1.23.0 to 1.24.1, only for a release Helm 3.6 or
+    older installed or upgraded through a post-renderer): Helm, Kubernetes and Lumovi didn't always
+    split a manifest at the same lines: a Secret written whole on a `---` marker line, or a line of
+    a Secret's value starting with `---` and an uncommon space character, such as a no-break space.
+    Kubernetes installed a Secret there that Lumovi didn't read as one, and Lumovi showed its
+    values. Only a post-renderer's output, stored as it was written, could hold such a manifest:
+    Helm 3.7 and later refuse it, and Helm 4 refuses it or writes its documents back, each after a
+    marker of its own.
+- **An approval of a change to a Secret's values shows it.** From 1.18.0 to 1.24.1, a change an AI
+  assistant asked for that changed only a Secret's values showed no changed line in its review, and
+  its new values showed only in the manifest the assistant gave, folded below it. A changed value is
+  now a changed line, `(changed, hidden by Lumovi)`, and an added or removed key a line of its own,
+  with neither value: the diff shows no value, as before.
 
 ## [1.24.1] - 2026-11-28
 
