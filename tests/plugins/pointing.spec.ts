@@ -16,7 +16,12 @@ import {
 const object = (
   kind: string,
   name: string,
-  more: { uid?: string; owner?: [string, string, string, string]; replicas?: number } = {},
+  more: {
+    uid?: string
+    owner?: [string, string, string, string]
+    replicas?: number
+    running?: number
+  } = {},
 ): KubeObject =>
   ({
     apiVersion: kind === 'Deployment' || kind === 'ReplicaSet' ? 'apps/v1' : 'v1',
@@ -40,6 +45,7 @@ const object = (
         : {}),
     },
     ...(more.replicas !== undefined ? { spec: { replicas: more.replicas } } : {}),
+    ...(more.running !== undefined ? { status: { replicas: more.running } } : {}),
   }) as unknown as KubeObject
 
 const VIEW = { name: 'reports', plugin: 'trivy-operator', source: 'Lumovi', kinds: [] } as View
@@ -72,10 +78,17 @@ test('what’s pointed at: the object, its controllers up the chain, and the Rep
       owner: ['apps/v1', 'Deployment', 'api', 'uid-api'],
       replicas: 2,
     }),
+    // Scaling down in a rollout: none to run, some still running.
+    object('ReplicaSet', 'web-going', {
+      owner: ['apps/v1', 'Deployment', 'web', 'uid-web'],
+      replicas: 0,
+      running: 1,
+    }),
   ]
   expect(targetsOf(web, undefined, sets)).toEqual([
     { kind: 'Deployment', name: 'web' },
     { kind: 'ReplicaSet', name: 'web-new' },
+    { kind: 'ReplicaSet', name: 'web-going' },
   ])
   // A Pod: its ReplicaSet, and that one's Deployment once it's read.
   const set = sets[0]!

@@ -47,6 +47,13 @@ const targetOf = (ref: { apiVersion?: string; kind: string; name: string }): Tar
 })
 
 /**
+ * Whether a ReplicaSet runs Pods: some it's to run, or some it still has, as it scales down in a
+ * rollout.
+ */
+export const runsPods = (set: KubeObject) =>
+  Number(set.spec?.replicas ?? 0) > 0 || Number(set.status?.replicas ?? 0) > 0
+
+/**
  * What may be pointed at, for `object`: itself; its controller, and that one's (`owner`, where
  * it's been read); and, for a Deployment, the ReplicaSets of `replicaSets` it controls that run
  * Pods (one kept for its history can still have a tool's old word about it).
@@ -65,8 +72,7 @@ export function targetsOf(
   }
   if (kindOf(object) === 'Deployment') {
     for (const set of replicaSets) {
-      const runs = Number(set.spec?.replicas ?? 0) > 0
-      if (runs && controllerOf(set)?.uid === object.metadata.uid) {
+      if (runsPods(set) && controllerOf(set)?.uid === object.metadata.uid) {
         targets.push({ kind: 'ReplicaSet', name: set.metadata.name })
       }
     }

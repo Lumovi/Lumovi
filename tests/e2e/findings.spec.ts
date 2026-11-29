@@ -6,6 +6,7 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { uidFor } from '../mock-cluster/builders.ts'
 import type { MockCluster } from '../mock-cluster/server.ts'
 import type { KubeObject } from '../mock-cluster/types.ts'
 import { reportCrd } from '../mock-cluster/fixtures/trivy.ts'
@@ -149,6 +150,35 @@ test('workloads’ lists say the worst a plugin’s reports say of each, worst f
   await expect(cell(storefront)).toHaveText('9 critical')
   await expect(cell(checkout)).toHaveText('2 high')
   for (const name of [cart, recommendations]) await expect(cell(name), name).toHaveText('—')
+
+  // The ReplicaSet it ran before, scaling down in a rollout: its Pods still run, so its reports
+  // count, until none is left.
+  const scalingDown = (running: number) =>
+    clusters.demo.upsert({
+      apiVersion: 'apps/v1',
+      kind: 'ReplicaSet',
+      metadata: {
+        name: SETS.storefrontPrevious,
+        namespace: 'shop',
+        uid: uidFor(`ReplicaSet/shop/${SETS.storefrontPrevious}`),
+        labels: { app: 'storefront' },
+        ownerReferences: [
+          {
+            apiVersion: 'apps/v1',
+            kind: 'Deployment',
+            name: 'storefront',
+            uid: uidFor('Deployment/shop/storefront'),
+            controller: true,
+          },
+        ],
+      },
+      spec: { replicas: 0 },
+      status: { replicas: running },
+    } as unknown as KubeObject)
+  scalingDown(2)
+  await expect(cell(storefront)).toHaveText('40 critical')
+  scalingDown(0)
+  await expect(cell(storefront)).toHaveText('9 critical')
 
   // Under a pointer, each, worst first, with what it's about, under who says so.
   await cell(storefront).getByText('9 critical').hover()

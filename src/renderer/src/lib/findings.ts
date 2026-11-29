@@ -10,7 +10,7 @@ import type { Status } from '@shared/health'
 import type { View } from '@shared/plugins'
 import type { ResourceKind } from '@shared/resources'
 import { renderWhole, viewStatus } from './plugins'
-import { worstFirst, type Listed } from './pointing'
+import { runsPods, worstFirst, type Listed } from './pointing'
 
 /** What one of a plugin's objects says of a workload. */
 export interface Finding {
@@ -84,7 +84,7 @@ export function indexFindings(
   const ownedBy = (namespace: string | undefined, uid: string) => `${namespace ?? ''}\n${uid}`
   for (const set of replicaSets) {
     const owner = set.metadata.ownerReferences?.find((ref) => ref.controller)
-    if (owner?.kind !== 'Deployment' || !(Number(set.spec?.replicas ?? 0) > 0)) continue
+    if (owner?.kind !== 'Deployment' || !runsPods(set)) continue
     const key = ownedBy(set.metadata.namespace, owner.uid)
     runs.set(key, [...(runs.get(key) ?? []), set.metadata.name])
   }

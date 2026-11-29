@@ -62,7 +62,13 @@ const report = (
 
 const workload = (kind: string, name: string, uid = `uid-${name}`) =>
   ({ kind, metadata: { name, namespace: 'shop', uid } }) as unknown as KubeObject
-const replicaSet = (name: string, deployment: string, replicas: number, namespace = 'shop') =>
+const replicaSet = (
+  name: string,
+  deployment: string,
+  replicas: number,
+  namespace = 'shop',
+  running = 0,
+) =>
   ({
     kind: 'ReplicaSet',
     metadata: {
@@ -80,6 +86,7 @@ const replicaSet = (name: string, deployment: string, replicas: number, namespac
       ],
     },
     spec: { replicas },
+    status: { replicas: running },
   }) as unknown as KubeObject
 
 test('a workload’s findings: what’s wrong, worst first, and a Deployment’s by the ReplicaSets it runs', () => {
@@ -108,6 +115,8 @@ test('a workload’s findings: what’s wrong, worst first, and a Deployment’s
           report('sts-db', ['StatefulSet', 'db', 'postgres'], { critical: 0, high: 2 }),
           // Of shop's ReplicaSet of that other set's name, which web doesn't run.
           report('rs-x-1', ['ReplicaSet', 'x-1', 'x'], { critical: 3, high: 0 }),
+          // The one it's scaling down in a rollout: its Pods still run.
+          report('rs-web-going-api', ['ReplicaSet', 'web-going', 'api'], { critical: 1, high: 0 }),
           {
             metadata: { name: 'nameless', namespace: 'shop', labels: { [NAME]: 'db' } },
             critical: 4,
@@ -118,6 +127,7 @@ test('a workload’s findings: what’s wrong, worst first, and a Deployment’s
     [
       replicaSet('web-new', 'web', 3),
       replicaSet('web-old', 'web', 0),
+      replicaSet('web-going', 'web', 0, 'shop', 2),
       // Another namespace's, naming web's uid as its owner: no Deployment of shop's.
       replicaSet('x-1', 'web', 1, 'elsewhere'),
     ],
@@ -129,6 +139,7 @@ test('a workload’s findings: what’s wrong, worst first, and a Deployment’s
   expect(said(workload('Deployment', 'web'))).toEqual([
     '9 critical, the sidecar container',
     '2 critical, the api container',
+    '1 critical, the api container',
     '3 high',
   ])
   expect(said(workload('StatefulSet', 'db'))).toEqual(['2 high, the postgres container'])
