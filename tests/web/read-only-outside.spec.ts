@@ -260,7 +260,7 @@ test('an entry made again, after one was deleted while no server ran, counts abo
 
 test('a server keeping its state in memory says to run one replica', async ({ serve }) => {
   const served = await serve({ env: { LUMOVI_AUTH: 'proxy' } })
-  expect(served.log()).toContain(
+  await loggedSoon(served).toContain(
     'Run a single replica so: each would keep its own, and what’s set for everyone (the clusters made read-only, say) would differ between them.',
   )
 })
